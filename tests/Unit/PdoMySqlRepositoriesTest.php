@@ -181,7 +181,8 @@ final class PdoMySqlRepositoriesTest extends TestCase
             avg_rating REAL NOT NULL DEFAULT 5.0,
             tags_json TEXT NULL,
             comment TEXT NULL,
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(order_id, user_id)
         )');
 
         $pdo->exec('CREATE TABLE order_messages (
@@ -431,9 +432,11 @@ final class PdoMySqlRepositoriesTest extends TestCase
         $this->assertSame($fx['courier2_id'], $created['assigned_courier']['id']);
         $orderId = (int)$created['order_id'];
 
-        // 2. Durum geçişleri (State Pattern -> PDO)
+        // 2. Durum geçişleri (State Pattern -> PDO, tam teslimat akışı)
         $orderService->transitionStatus($orderId, 'hazirlaniyor', 'restaurant', $fx['rest_owner_id']);
         $orderService->transitionStatus($orderId, 'hazir', 'restaurant', $fx['rest_owner_id']);
+        $orderService->transitionStatus($orderId, 'yolda', 'admin');
+        $orderService->transitionStatus($orderId, 'teslim_edildi', 'admin');
 
         // 3. Müşteri & Kurye çift yönlü mesajlaşma -> PDO
         $custSession = ['id' => $fx['customer_id'], 'role' => 'customer', 'fullName' => 'Ahmet Yılmaz'];
@@ -480,5 +483,33 @@ final class PdoMySqlRepositoriesTest extends TestCase
         $seedSql = (string)file_get_contents($root . '/database/seed.sql');
         $this->assertGreaterThan(0, preg_match('~\\\'(\\$2y\\$10\\$[^\\\']+)\\\'~', $seedSql, $matches));
         $this->assertTrue(password_verify('hash123', $matches[1]), 'database/seed.sql içindeki Bcrypt özeti hash123 parolasıyla doğrulanmalıdır.');
+    }
+
+    public function testWalletPointsAtomicUpsertAndFloorAtZero(): void
+    {
+        $fx = $this->seedMinimalFixtures();
+        $first = $this->platformRepo->adjustWalletPoints($fx['customer_id'], 25);
+        $this->assertSame(170, $first);
+
+        $second = $this->platformRepo->adjustWalletPoints($fx['customer_id'], -500);
+        $this->assertSame(0, $second);
+    }
+
+    public function testDailyReportHandlesInvalidCalendarDatesSafelyAndDuplicateEmailUpdateBlocked(): void
+    {
+        $fx = $this->seedMinimalFixtures();
+
+        // Geçersiz takvim tarihleri 500 veya silent rollover üretmeden 0 dönmeli
+        $invalid1 = $this->orderRepo->getDailyReport($fx['restaurant_id'], '2026-99-99');
+        $this->assertSame(0, $invalid1['total_orders']);
+        $invalid2 = $this->orderRepo->getDailyReport($fx['restaurant_id'], '2026-02-31');
+        $this->assertSame(0, $invalid2['total_orders']);
+
+        // Mevcut kullanıcı güncellemesinde başka kullanıcının e-postasını alma engellenmeli
+        $cust = $this->userRepo->findById($fx['customer_id']);
+        $this->assertNotNull($cust);
+        $cust->email = 'lezzet@ornek.com';
+        $this->expectException(InvalidArgumentException::class);
+        $this->userRepo->save($cust);
     }
 }

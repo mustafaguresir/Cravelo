@@ -57,10 +57,10 @@ final class MySqlPlatformDataRepository implements PlatformDataRepositoryInterfa
             $stmt->execute([
                 ':oid' => ($orderId !== null && $orderId > 0) ? $orderId : null,
                 ':prev' => $prevStatus,
-                ':new_st' => substr($newStatus ?? $action, 0, 64),
+                ':new_st' => $this->utf8Slice($newStatus ?? $action, 64),
                 ':uid' => ($userId !== null && $userId > 0) ? $userId : null,
-                ':actor' => substr($user, 0, 120),
-                ':comment' => substr($detail, 0, 255),
+                ':actor' => $this->utf8Slice($user, 120),
+                ':comment' => $this->utf8Slice($detail, 255),
                 ':created_at' => date('Y-m-d H:i:s'),
             ]);
         } catch (Throwable $e) {
@@ -134,18 +134,25 @@ final class MySqlPlatformDataRepository implements PlatformDataRepositoryInterfa
             'INSERT INTO reviews (order_id, restaurant_id, user_id, taste_score, speed_score, service_score, avg_rating, tags_json, comment, created_at)
              VALUES (:oid, :rid, :uid, :taste, :speed, :service, :avg, :tags, :comment, :created_at)'
         );
-        $stmt->execute([
-            ':oid' => $orderId > 0 ? $orderId : null,
-            ':rid' => (int)($review['restaurant_id'] ?? 0),
-            ':uid' => $userId,
-            ':taste' => (int)($review['taste'] ?? 5),
-            ':speed' => (int)($review['speed'] ?? 5),
-            ':service' => (int)($review['service'] ?? 5),
-            ':avg' => (float)($review['rating'] ?? 5.0),
-            ':tags' => json_encode($tags, JSON_UNESCAPED_UNICODE),
-            ':comment' => (string)($review['comment'] ?? ''),
-            ':created_at' => $createdAt,
-        ]);
+        try {
+            $stmt->execute([
+                ':oid' => $orderId > 0 ? $orderId : null,
+                ':rid' => (int)($review['restaurant_id'] ?? 0),
+                ':uid' => $userId,
+                ':taste' => (int)($review['taste'] ?? 5),
+                ':speed' => (int)($review['speed'] ?? 5),
+                ':service' => (int)($review['service'] ?? 5),
+                ':avg' => (float)($review['rating'] ?? 5.0),
+                ':tags' => json_encode($tags, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                ':comment' => $this->utf8Slice((string)($review['comment'] ?? ''), 500),
+                ':created_at' => $createdAt,
+            ]);
+        } catch (\PDOException $e) {
+            if ((string)$e->getCode() === '23000') {
+                throw new InvalidArgumentException('Bu sipariş için daha önce değerlendirme yaptınız.');
+            }
+            throw $e;
+        }
 
         return [
             'id' => (int)$this->pdo->lastInsertId(),
@@ -341,19 +348,46 @@ final class MySqlPlatformDataRepository implements PlatformDataRepositoryInterfa
         }
 
         try {
+            $now = date('Y-m-d H:i:s');
+            $initPoints = max(0, 145 + $delta);
+            $driver = (string)$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+
+            if ($driver === 'mysql') {
+                $upsert = $this->pdo->prepare(
+                    'INSERT INTO user_wallets (user_id, wallet_points, updated_at)
+                     VALUES (:uid, :init, :upd1)
+                     ON DUPLICATE KEY UPDATE
+                       wallet_points = GREATEST(0, CAST(wallet_points AS SIGNED) + :delta),
+                       updated_at = :upd2'
+                );
+                $upsert->execute([
+                    ':uid' => $userId,
+                    ':init' => $initPoints,
+                    ':upd1' => $now,
+                    ':delta' => $delta,
+                    ':upd2' => $now,
+                ]);
+            } else {
+                $upsert = $this->pdo->prepare(
+                    'INSERT INTO user_wallets (user_id, wallet_points, updated_at)
+                     VALUES (:uid, :init, :upd1)
+                     ON CONFLICT(user_id) DO UPDATE SET
+                       wallet_points = MAX(0, wallet_points + :delta),
+                       updated_at = :upd2'
+                );
+                $upsert->execute([
+                    ':uid' => $userId,
+                    ':init' => $initPoints,
+                    ':upd1' => $now,
+                    ':delta' => $delta,
+                    ':upd2' => $now,
+                ]);
+            }
+
             $sel = $this->pdo->prepare('SELECT wallet_points FROM user_wallets WHERE user_id = :uid LIMIT 1');
             $sel->execute([':uid' => $userId]);
             $row = $sel->fetch();
-
-            if (is_array($row)) {
-                $next = max(0, ((int)$row['wallet_points']) + $delta);
-                $upd = $this->pdo->prepare('UPDATE user_wallets SET wallet_points = :pts, updated_at = :upd WHERE user_id = :uid');
-                $upd->execute([':pts' => $next, ':upd' => date('Y-m-d H:i:s'), ':uid' => $userId]);
-            } else {
-                $next = max(0, 145 + $delta);
-                $ins = $this->pdo->prepare('INSERT INTO user_wallets (user_id, wallet_points, updated_at) VALUES (:uid, :pts, :upd)');
-                $ins->execute([':uid' => $userId, ':pts' => $next, ':upd' => date('Y-m-d H:i:s')]);
-            }
+            $next = is_array($row) ? (int)$row['wallet_points'] : $initPoints;
 
             if ($startedTx) {
                 $this->pdo->commit();
@@ -368,5 +402,10 @@ final class MySqlPlatformDataRepository implements PlatformDataRepositoryInterfa
             }
             throw $e;
         }
+    }
+
+    private function utf8Slice(string $value, int $maxLength): string
+    {
+        return function_exists('mb_substr') ? mb_substr($value, 0, $maxLength, 'UTF-8') : substr($value, 0, $maxLength);
     }
 }

@@ -88,7 +88,7 @@ final class OrderService
         } elseif ($auditLogFile !== null) {
             $this->platformDataRepo = new JsonPlatformDataRepository(dirname($auditLogFile), $auditLogFile);
         } elseif ($this->orderRepo instanceof MySqlOrderRepository) {
-            $this->platformDataRepo = new MySqlPlatformDataRepository();
+            $this->platformDataRepo = new MySqlPlatformDataRepository($this->orderRepo->getPdo());
         } elseif ($this->orderRepo instanceof JsonOrderRepository) {
             $this->platformDataRepo = new JsonPlatformDataRepository($storageDir);
         } else {
@@ -132,6 +132,10 @@ final class OrderService
         float $deliveryFee = 0.0,
         float $tip = 0.0
     ): array {
+        if (!is_finite($deliveryLat) || $deliveryLat < -90.0 || $deliveryLat > 90.0 || !is_finite($deliveryLon) || $deliveryLon < -180.0 || $deliveryLon > 180.0) {
+            throw new InvalidArgumentException('Geçerli teslimat enlem ve boylam koordinatları belirtilmelidir.');
+        }
+
         $restaurant = $this->restaurantRepo->findById($restaurantId);
         if ($restaurant === null || !$restaurant->isActive) {
             throw new InvalidArgumentException('Seçilen restoran bulunamadı veya şu anda hizmet vermiyor.');
@@ -147,14 +151,17 @@ final class OrderService
             $catalogByName[strtolower(trim($menuItem->name))] = $menuItem;
         }
 
+        $delX = max(0, min(40, $delX));
+        $delY = max(0, min(40, $delY));
+
         $orderItems = [];
         $itemsSubtotal = 0.0;
         $matchedCategories = [];
 
-        foreach ($items as $idx => $it) {
+        foreach (array_values($items) as $idx => $it) {
             if ($it instanceof OrderItem) {
-                if ($it->quantity <= 0) {
-                    throw new InvalidArgumentException('Ürün adedi en az 1 olmalıdır.');
+                if ($it->quantity <= 0 || $it->quantity > 99) {
+                    throw new InvalidArgumentException('Ürün adedi 1 ile 99 arasında olmalıdır.');
                 }
                 if (!is_finite($it->unitPrice) || $it->unitPrice < 0) {
                     throw new InvalidArgumentException('Ürün birim fiyatı negatif olamaz.');
@@ -163,10 +170,10 @@ final class OrderService
                 $rawPrice = $it->unitPrice;
                 $explicitId = $it->menuItemId > 0 ? $it->menuItemId : 0;
                 $rawName = trim($it->name);
-            } else {
+            } elseif (is_array($it)) {
                 $rawQty = isset($it['quantity']) ? (int)$it['quantity'] : (isset($it['qty']) ? (int)$it['qty'] : 1);
-                if ($rawQty <= 0) {
-                    throw new InvalidArgumentException('Ürün adedi en az 1 olmalıdır.');
+                if ($rawQty <= 0 || $rawQty > 99) {
+                    throw new InvalidArgumentException('Ürün adedi 1 ile 99 arasında olmalıdır.');
                 }
                 $rawPrice = (float)($it['price'] ?? $it['unit_price'] ?? 0.0);
                 if (!is_finite($rawPrice) || $rawPrice < 0) {
@@ -175,6 +182,8 @@ final class OrderService
                 $qty = $rawQty;
                 $explicitId = (int)($it['menu_item_id'] ?? $it['id'] ?? 0);
                 $rawName = trim((string)($it['name'] ?? ''));
+            } else {
+                throw new InvalidArgumentException('Geçersiz sipariş ürünü formatı gönderildi.');
             }
 
             if ($catalog !== []) {
@@ -197,14 +206,14 @@ final class OrderService
                     throw new InvalidArgumentException("'{$catalogItem->name}' şu anda stokta tükendiği için sipariş edilemez.");
                 }
 
-                $minAllowedPrice = self::FLASH_DEAL_PRICES[$catalogItem->id] ?? $catalogItem->price;
+                $minAllowedPrice = min($catalogItem->price, self::FLASH_DEAL_PRICES[$catalogItem->id] ?? $catalogItem->price);
                 if ($rawPrice > 0.0 && $rawPrice < ($minAllowedPrice - 0.01)) {
                     throw new InvalidArgumentException("'{$catalogItem->name}' birim fiyatı güncel menü fiyatından düşük olamaz.");
                 }
                 $maxAllowedPrice = $catalogItem->price * 2.5;
                 $authoritativePrice = ($rawPrice >= $minAllowedPrice && $rawPrice <= $maxAllowedPrice)
                     ? round($rawPrice, 2)
-                    : $minAllowedPrice;
+                    : $catalogItem->price;
 
                 $lineSubtotal = round($authoritativePrice * $qty, 2);
                 $itemsSubtotal += $lineSubtotal;
@@ -234,10 +243,14 @@ final class OrderService
             }
         }
 
-        if ($catalog !== [] && $orderItems !== []) {
+        if ($catalog !== [] && $orderItems === []) {
+            throw new InvalidArgumentException('Sepetiniz boş olamaz; en az bir menü ürünü seçmelisiniz.');
+        }
+
+        if ($catalog !== []) {
             $discount = $this->calculateValidatedDiscount($couponCode, $itemsSubtotal, $normalizedMode, $matchedCategories, $restaurant->name);
-            $safeDeliveryFee = ($normalizedMode === 'takeaway') ? 0.0 : max(0.0, is_finite($deliveryFee) ? round($deliveryFee, 2) : 0.0);
-            $safeTip = ($normalizedMode === 'takeaway') ? 0.0 : max(0.0, is_finite($tip) ? round($tip, 2) : 0.0);
+            $safeDeliveryFee = ($normalizedMode === 'takeaway') ? 0.0 : min(200.0, max(0.0, is_finite($deliveryFee) ? round($deliveryFee, 2) : 0.0));
+            $safeTip = ($normalizedMode === 'takeaway') ? 0.0 : min(1000.0, max(0.0, is_finite($tip) ? round($tip, 2) : 0.0));
             $totalAmount = round(max(0.01, $itemsSubtotal - $discount + $safeDeliveryFee + $safeTip), 2);
         } elseif (!is_finite($totalAmount) || $totalAmount <= 0) {
             throw new InvalidArgumentException('Sipariş tutarı sıfırdan büyük olmalıdır.');
@@ -279,9 +292,7 @@ final class OrderService
         };
 
         /** @var array{0: int, 1: ?Courier} $dispatchResult */
-        $dispatchResult = $this->useFileStorage
-            ? JsonStorageHelper::withLock($this->dispatchLockFile, $persistAndDispatch)
-            : $persistAndDispatch();
+        $dispatchResult = $this->withDispatchAtomicity($persistAndDispatch);
 
         [$orderId, $assignedCourier] = $dispatchResult;
 
@@ -401,8 +412,10 @@ final class OrderService
                     $allOrders,
                     static fn(Order $order): bool => in_array($order->restaurantId, $ownedRestaurantIds, true)
                 ));
-        } else {
+        } elseif ($role === 'admin') {
             $orders = $this->orderRepo->findAll();
+        } else {
+            $orders = [];
         }
 
         return [
@@ -645,54 +658,55 @@ final class OrderService
         string $role,
         ?int $actorUserId = null
     ): array {
-        $order = $this->orderRepo->findById($orderId);
-        if ($order === null) {
-            throw new RuntimeException("Sipariş #{$orderId} bulunamadı!", 404);
-        }
-
         $targetStatus = OrderStatus::tryFrom($targetStatusStr);
         if ($targetStatus === null) {
             throw new InvalidOrderTransitionException("Geçersiz hedef durum: {$targetStatusStr}");
         }
 
-        if ($role === 'restaurant') {
-            $allowedForRestaurant = [OrderStatus::HAZIRLANIYOR, OrderStatus::HAZIR];
-            if ($order->deliveryMode === 'takeaway') {
-                $allowedForRestaurant[] = OrderStatus::TESLIM_EDILDI;
+        /** @var array{order: Order, previousStatus: string} $txResult */
+        $txResult = $this->withDispatchAtomicity(function () use ($orderId, $targetStatus, $role, $actorUserId): array {
+            $order = $this->orderRepo->findById($orderId);
+            if ($order === null) {
+                throw new RuntimeException("Sipariş #{$orderId} bulunamadı!", 404);
             }
-            if (!in_array($targetStatus, $allowedForRestaurant, true)) {
-                throw new InvalidOrderTransitionException('Restoran sadece hazırlık aşamalarını yönetebilir!', 403);
-            }
-            if ($actorUserId !== null) {
-                $rest = $this->restaurantRepo->findById($order->restaurantId);
-                if ($rest === null || $rest->userId !== $actorUserId) {
-                    throw new RuntimeException('Yetkisiz erişim! Bu sipariş sizin restoranınıza ait değildir.', 403);
-                }
-            }
-        } elseif ($role === 'courier') {
-            if (!in_array($targetStatus, [OrderStatus::YOLDA, OrderStatus::TESLIM_EDILDI], true)) {
-                throw new InvalidOrderTransitionException('Kurye sadece taşıma ve teslim aşamalarını yönetebilir!', 403);
-            }
-            if ($actorUserId !== null) {
-                $courier = $this->courierRepo->findByUserId($actorUserId);
-                if ($courier === null || $order->courierId !== $courier->id) {
-                    throw new RuntimeException('Yetkisiz erişim! Bu sipariş size atanmış değildir.', 403);
-                }
-            }
-        } elseif ($role !== 'admin') {
-            throw new InvalidOrderTransitionException('Yetkisiz rol!', 403);
-        }
 
-        $previousStatus = $order->status->value;
-        $this->stateMachine->transition($order, $targetStatus);
+            if ($role === 'restaurant') {
+                $allowedForRestaurant = [OrderStatus::HAZIRLANIYOR, OrderStatus::HAZIR];
+                if ($order->deliveryMode === 'takeaway') {
+                    $allowedForRestaurant[] = OrderStatus::TESLIM_EDILDI;
+                }
+                if (!in_array($targetStatus, $allowedForRestaurant, true)) {
+                    throw new InvalidOrderTransitionException('Restoran sadece hazırlık aşamalarını yönetebilir!', 403);
+                }
+                if ($actorUserId !== null) {
+                    $rest = $this->restaurantRepo->findById($order->restaurantId);
+                    if ($rest === null || $rest->userId !== $actorUserId) {
+                        throw new RuntimeException('Yetkisiz erişim! Bu sipariş sizin restoranınıza ait değildir.', 403);
+                    }
+                }
+            } elseif ($role === 'courier') {
+                if (!in_array($targetStatus, [OrderStatus::YOLDA, OrderStatus::TESLIM_EDILDI], true)) {
+                    throw new InvalidOrderTransitionException('Kurye sadece taşıma ve teslim aşamalarını yönetebilir!', 403);
+                }
+                if ($actorUserId !== null) {
+                    $courier = $this->courierRepo->findByUserId($actorUserId);
+                    if ($courier === null || $order->courierId !== $courier->id) {
+                        throw new RuntimeException('Yetkisiz erişim! Bu sipariş size atanmış değildir.', 403);
+                    }
+                }
+            } elseif ($role !== 'admin') {
+                throw new InvalidOrderTransitionException('Yetkisiz rol!', 403);
+            }
 
-        // Kuryesiz kalmış kuryeli sipariş HAZIR aşamasına geçtiğinde müsait kurye varsa otomatik ata
-        if (
-            $order->deliveryMode !== 'takeaway'
-            && $targetStatus === OrderStatus::HAZIR
-            && ($order->courierId === null || $order->courierId <= 0)
-        ) {
-            $assignLater = function () use ($order): void {
+            $previousStatus = $order->status->value;
+            $this->stateMachine->transition($order, $targetStatus);
+
+            // Kuryesiz kalmış kuryeli sipariş HAZIR aşamasına geçtiğinde müsait kurye varsa atomik ata
+            if (
+                $order->deliveryMode !== 'takeaway'
+                && $targetStatus === OrderStatus::HAZIR
+                && ($order->courierId === null || $order->courierId <= 0)
+            ) {
                 $rest = $this->restaurantRepo->findById($order->restaurantId);
                 $available = $this->courierRepo->findAvailable();
                 if ($rest !== null && !empty($available)) {
@@ -701,17 +715,17 @@ final class OrderService
                     $this->courierRepo->incrementActiveOrders($best->id);
                     $order->courierId = $best->id;
                 }
-            };
-            if ($this->useFileStorage) {
-                JsonStorageHelper::withLock($this->dispatchLockFile, $assignLater);
-            } else {
-                $assignLater();
             }
-        }
 
-        if (in_array($targetStatus, [OrderStatus::TESLIM_EDILDI, OrderStatus::IPTAL], true) && $order->courierId !== null) {
-            $this->courierRepo->decrementActiveOrders($order->courierId);
-        }
+            if (in_array($targetStatus, [OrderStatus::TESLIM_EDILDI, OrderStatus::IPTAL], true) && $order->courierId !== null) {
+                $this->courierRepo->decrementActiveOrders($order->courierId);
+            }
+
+            return ['order' => $order, 'previousStatus' => $previousStatus];
+        });
+
+        $order = $txResult['order'];
+        $previousStatus = $txResult['previousStatus'];
 
         $actorLabel = match ($role) {
             'restaurant' => 'Restoran (Mutfak)',
@@ -745,23 +759,28 @@ final class OrderService
      */
     public function cancelOrder(int $orderId, ?array $sessionUser = null): array
     {
-        $order = $this->orderRepo->findById($orderId);
-        if ($order === null) {
-            throw new RuntimeException("Sipariş #{$orderId} bulunamadı!", 404);
-        }
-
-        if ($sessionUser !== null) {
-            if ((string)($sessionUser['role'] ?? '') === 'courier') {
-                throw new RuntimeException('Yetkisiz erişim! Kuryeler sipariş iptal edemez.', 403);
+        /** @var Order $order */
+        $order = $this->withDispatchAtomicity(function () use ($orderId, $sessionUser): Order {
+            $order = $this->orderRepo->findById($orderId);
+            if ($order === null) {
+                throw new RuntimeException("Sipariş #{$orderId} bulunamadı!", 404);
             }
-            $this->assertSessionUserCanAccessOrder($sessionUser, $order);
-        }
 
-        $this->stateMachine->cancel($order);
+            if ($sessionUser !== null) {
+                if ((string)($sessionUser['role'] ?? '') === 'courier') {
+                    throw new RuntimeException('Yetkisiz erişim! Kuryeler sipariş iptal edemez.', 403);
+                }
+                $this->assertSessionUserCanAccessOrder($sessionUser, $order);
+            }
 
-        if ($order->courierId !== null) {
-            $this->courierRepo->decrementActiveOrders($order->courierId);
-        }
+            $this->stateMachine->cancel($order);
+
+            if ($order->courierId !== null) {
+                $this->courierRepo->decrementActiveOrders($order->courierId);
+            }
+
+            return $order;
+        });
 
         $actorName = $sessionUser !== null
             ? ((string)($sessionUser['fullName'] ?? $sessionUser['username'] ?? 'Kullanıcı') . ' (' . (string)($sessionUser['role'] ?? '') . ')')
@@ -1021,5 +1040,24 @@ final class OrderService
         } catch (RuntimeException $e) {
             throw new RuntimeException($e->getMessage(), 403, $e);
         }
+    }
+
+    /**
+     * Çoklu depo yazımlarını (sipariş + kurye iş yükü) MySQL'de PDO transaction,
+     * JSON modunda flock(LOCK_EX) kilidi altında atomik yürütür.
+     *
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    private function withDispatchAtomicity(callable $callback): mixed
+    {
+        if ($this->orderRepo instanceof MySqlOrderRepository) {
+            return $this->orderRepo->runInTransaction($callback);
+        }
+        if ($this->useFileStorage) {
+            return JsonStorageHelper::withLock($this->dispatchLockFile, $callback);
+        }
+        return $callback();
     }
 }

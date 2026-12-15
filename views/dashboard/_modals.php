@@ -557,30 +557,6 @@
     </div>
 </div>
 
-<script>
-function topUpCraveloWallet(amountTl) {
-    if (typeof GustoState !== 'undefined') {
-        var points = amountTl * 10;
-        GustoState.addGustoPoints(points);
-        var currentPts = GustoState.get().userPoints;
-        var ptsEl = document.getElementById('acc-points');
-        if (ptsEl) ptsEl.innerText = currentPts + ' Cravelo Puan (' + (currentPts / 10).toFixed(2) + ' ₺)';
-        var walletEl = document.getElementById('acc-wallet-display');
-        if (walletEl) walletEl.innerText = currentPts + ' Puan (' + (currentPts / 10).toFixed(2) + ' ₺)';
-        var navRole = document.getElementById('nav-role');
-        if (navRole && GustoState.get().currentRole === 'customer') {
-            navRole.innerHTML = '<i class="fa-solid fa-coins"></i> ' + currentPts + ' Puan';
-        }
-        if (typeof showToast === 'function') {
-            showToast('💳', '+' + amountTl + ' ₺ Cravelo Cüzdana Yüklendi! Yeni Bakiye: ' + (currentPts / 10).toFixed(2) + ' ₺');
-        }
-        if (typeof GustoAudio !== 'undefined' && GustoAudio.play) {
-            GustoAudio.play('success');
-        }
-    }
-}
-</script>
-
 <!-- 9. Dijital Sipariş Fişi / Fatura Modalı -->
 <div class="modal-overlay" id="receipt-overlay" role="dialog" aria-modal="true" aria-label="Cravelo Dijital Sipariş Fişi">
     <div class="modal-box" style="max-width:520px;">

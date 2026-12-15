@@ -28,6 +28,7 @@ final class HaversineDistanceService
              cos(deg2rad($lat1)) * cos(deg2rad($lat2)) *
              sin($dLon / 2) * sin($dLon / 2);
 
+        $a = min(1.0, max(0.0, $a));
         $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
 
         return round(self::EARTH_RADIUS_KM * $c, 2);

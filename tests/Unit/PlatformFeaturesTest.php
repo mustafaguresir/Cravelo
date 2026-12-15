@@ -331,4 +331,166 @@ final class PlatformFeaturesTest extends TestCase
         $this->expectExceptionCode(403);
         $this->service->getOrderMessages($otherCust, 1);
     }
+
+    public function testSubmitReviewRejectsZeroOrUndeliveredOrder(): void
+    {
+        $cust = ['id' => 1, 'role' => 'customer', 'fullName' => 'Ahmet Yılmaz'];
+
+        // 1. order_id = 0 ile sahte puan üretimi engellenmeli
+        try {
+            $this->service->submitReview($cust, [
+                'order_id' => 0,
+                'restaurant_id' => 1,
+                'taste' => 5,
+                'speed' => 5,
+                'service' => 5,
+            ]);
+            $this->fail('order_id = 0 değerlendirmesi reddedilmeliydi.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('order_id', $e->getMessage());
+        }
+
+        // 2. Henüz teslim edilmemiş ('yolda') sipariş #1 değerlendirilememeli
+        $this->expectException(InvalidArgumentException::class);
+        $this->service->submitReview($cust, [
+            'order_id' => 1,
+            'restaurant_id' => 1,
+            'taste' => 5,
+            'speed' => 5,
+            'service' => 5,
+        ]);
+    }
+
+    public function testSaveMenuItemRejectsJavascriptImageUrlAndParsesStringFalse(): void
+    {
+        $owner = ['id' => 4, 'role' => 'restaurant', 'fullName' => 'Lezzet Kebap'];
+
+        // String "false" boolean parsing doğrulaması
+        $saved = $this->service->saveMenuItem($owner, [
+            'restaurant_id' => 1,
+            'name' => 'Özel Lahmacun',
+            'price' => 110.0,
+            'category' => 'Kebap',
+            'image' => 'img/food/lahmacun.jpg',
+            'is_available' => 'false',
+        ]);
+        $this->assertFalse($saved['item']['available']);
+
+        // XSS javascript: URL engellenmeli
+        $this->expectException(InvalidArgumentException::class);
+        $this->service->saveMenuItem($owner, [
+            'restaurant_id' => 1,
+            'name' => 'Kötü Ürün',
+            'price' => 100.0,
+            'image' => 'javascript:alert(1)',
+        ]);
+    }
+
+    public function testOfflineCourierRestrictionsAndActiveOrderGuard(): void
+    {
+        $admin = ['id' => 10, 'role' => 'admin', 'fullName' => 'Mustafa Güreşir'];
+        $courierUser = ['id' => 7, 'role' => 'courier', 'fullName' => 'Ali Kaya'];
+
+        // Aktif siparişi (1) olan kurye kendi kendini offline yapamamalı
+        try {
+            $this->service->updateCourierStatus($courierUser, 1, 'offline');
+            $this->fail('Aktif siparişi olan kurye offline olamamalıydı.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('offline', $e->getMessage());
+        }
+
+        // Boştaki Veli (id: 2) offline yapılabilir, ardından yönetici ona sipariş atayamamalı
+        $this->service->updateCourierStatus($admin, 2, 'offline');
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->service->reassignOrderCourier($admin, 1, 2);
+    }
+
+    public function testAdminAnalyticsDateFilterAndDashboardFailClosedRbac(): void
+    {
+        $admin = ['id' => 10, 'role' => 'admin', 'fullName' => 'Mustafa Güreşir'];
+        $emptyDate = $this->service->getAdminAnalytics($admin, '2020-01-01');
+        $this->assertSame(0, $emptyDate['total_orders']);
+        $this->assertSame(0, $emptyDate['valid_orders']);
+
+        // Fail-closed RBAC: bilinmeyen rol hiçbir siparişi görmemeli
+        $dash = $this->orderService->getDashboardDataForUser(['id' => 99, 'role' => 'guest']);
+        $this->assertSame([], $dash['orders']);
+    }
+
+    public function testOrderCreationRejectsEmptyCartAndInvalidCoords(): void
+    {
+        try {
+            $this->orderService->createOrder(customerId: 1, restaurantId: 1, totalAmount: 0.01, items: []);
+            $this->fail('Kataloğu olan restoranda boş sepet reddedilmeliydi.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('boş', $e->getMessage());
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->orderService->createOrder(
+            customerId: 1,
+            restaurantId: 1,
+            totalAmount: 190.0,
+            items: [['menu_item_id' => 1, 'quantity' => 1, 'price' => 190.0]],
+            deliveryLat: NAN,
+            deliveryLon: 29.028
+        );
+    }
+
+    public function testUpdateUserProfileValidatesEmailFormat(): void
+    {
+        $cust = ['id' => 1, 'role' => 'customer', 'fullName' => 'Ahmet Yılmaz'];
+        $this->expectException(InvalidArgumentException::class);
+        $this->service->updateUserProfile($cust, 'Ahmet Yılmaz', '05551112233', 'gecersiz-eposta');
+    }
+
+    public function testUpdateUserProfileRejectsDuplicateEmailHijack(): void
+    {
+        $cust = ['id' => 1, 'role' => 'customer', 'fullName' => 'Ahmet Yılmaz'];
+        $this->expectException(InvalidArgumentException::class);
+        $this->service->updateUserProfile($cust, 'Ahmet Yılmaz', '05551112233', 'mustafaguresir@gmail.com');
+    }
+
+    public function testSendOrderMessageTruncatesMultibyteTurkishSafely(): void
+    {
+        $cust = ['id' => 1, 'role' => 'customer', 'fullName' => 'Ahmet Yılmaz'];
+        $longMsg = str_repeat('ŞĞÜÖÇİ ', 100); // 700 multibyte chars
+        $res = $this->service->sendOrderMessage($cust, 1, $longMsg);
+        $this->assertSame('success', $res['status']);
+        $this->assertLessThanOrEqual(500, mb_strlen((string)$res['message_item']['text'], 'UTF-8'));
+        $this->assertTrue(mb_check_encoding((string)$res['message_item']['text'], 'UTF-8'));
+    }
+
+    public function testCreateOrderHandlesInvalidItemShapeExcessiveQtyAndPriceZero(): void
+    {
+        // price: 0 -> flash deal yerine katalog fiyatı (190.0) uygulanmalı
+        $created = $this->orderService->createOrder(
+            customerId: 1,
+            restaurantId: 1,
+            totalAmount: 190.0,
+            items: [['menu_item_id' => 1, 'quantity' => 1, 'price' => 0]]
+        );
+        $this->assertSame(190.0, (float)$created['total_amount']);
+
+        // Aşırı adet (> 99) reddedilmeli
+        $this->expectException(InvalidArgumentException::class);
+        $this->orderService->createOrder(
+            customerId: 1,
+            restaurantId: 1,
+            totalAmount: 190.0,
+            items: [['menu_item_id' => 1, 'quantity' => 500, 'price' => 190.0]]
+        );
+    }
+
+    public function testTopUpWalletPersistsAndValidatesBounds(): void
+    {
+        $cust = ['id' => 1, 'role' => 'customer', 'fullName' => 'Ahmet Yılmaz'];
+        $res = $this->service->topUpWallet($cust, 50.0);
+        $this->assertSame('success', $res['status']);
+        $this->assertSame(645, $res['wallet_points']); // 145 + 500
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->service->topUpWallet($cust, 5000.0);
+    }
 }

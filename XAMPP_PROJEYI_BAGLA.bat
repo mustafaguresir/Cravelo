@@ -9,8 +9,8 @@ echo.
 REM 1. C:\xampp kontrolu
 if not exist "C:\xampp" (
     echo [BILGI] C:\xampp klasoru henuz bulunamadi.
-    echo Lutfen once proje klasorundeki "XAMPP_KUR.exe" dosyasina cift tiklayarak
-    echo kurulumu tamamlayiniz.
+    echo Lutfen XAMPP kurulumunu https://www.apachefriends.org/ adresinden tamamlayiniz
+    echo veya dogrudan proje kokundeki BASLAT.bat dosyasini calistiriniz.
     echo.
     pause
     exit /b

@@ -23,6 +23,7 @@ if (PHP_SAPI === 'cli-server') {
         && str_starts_with($candidate, $publicRoot . DIRECTORY_SEPARATOR)
         && is_file($candidate)
         && !str_ends_with(strtolower($candidate), '.php')
+        && !str_starts_with(basename($candidate), '.')
     ) {
         return false;
     }

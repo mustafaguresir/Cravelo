@@ -20,6 +20,43 @@ final class MySqlOrderRepository implements OrderRepositoryInterface
         $this->pdo = $pdo ?? DatabaseConnection::getPdo();
     }
 
+    public function getPdo(): PDO
+    {
+        return $this->pdo;
+    }
+
+    /**
+     * Çoklu tablo işlemlerini (sipariş + kurye ataması/düşümü) tek PDO transaction içinde atomik yürütür.
+     *
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    public function runInTransaction(callable $callback): mixed
+    {
+        $startedTx = false;
+        if (!$this->pdo->inTransaction()) {
+            $this->pdo->beginTransaction();
+            $startedTx = true;
+        }
+
+        try {
+            $result = $callback();
+            if ($startedTx) {
+                $this->pdo->commit();
+            }
+            return $result;
+        } catch (Throwable $e) {
+            if ($startedTx) {
+                try {
+                    $this->pdo->rollBack();
+                } catch (Throwable) {
+                }
+            }
+            throw $e;
+        }
+    }
+
     public function save(Order $order): int
     {
         return $this->saveWithTransaction($order, $order->items);
@@ -251,22 +288,37 @@ final class MySqlOrderRepository implements OrderRepositoryInterface
      */
     public function getDailyReport(int $restaurantId, string $date): array
     {
+        $effectiveDate = trim($date) !== '' ? trim($date) : date('Y-m-d');
+        $dt = \DateTimeImmutable::createFromFormat('!Y-m-d', $effectiveDate);
+        if ($dt === false || $dt->format('Y-m-d') !== $effectiveDate) {
+            return [
+                'date' => $effectiveDate,
+                'total_orders' => 0,
+                'total_revenue' => 0.0,
+            ];
+        }
+
+        $dayStart = $dt->format('Y-m-d') . ' 00:00:00';
+        $dayEnd = $dt->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+
         $stmt = $this->pdo->prepare(
             'SELECT COUNT(*) AS total_orders, COALESCE(SUM(total_amount), 0) AS total_revenue
              FROM orders
              WHERE restaurant_id = :rid
                AND status <> :cancelled
-               AND created_at LIKE :date_prefix'
+               AND created_at >= :day_start
+               AND created_at < :day_end'
         );
         $stmt->execute([
             ':rid' => $restaurantId,
             ':cancelled' => OrderStatus::IPTAL->value,
-            ':date_prefix' => $date . '%',
+            ':day_start' => $dayStart,
+            ':day_end' => $dayEnd,
         ]);
         $row = $stmt->fetch();
 
         return [
-            'date' => $date,
+            'date' => $effectiveDate,
             'total_orders' => is_array($row) ? (int)$row['total_orders'] : 0,
             'total_revenue' => is_array($row) ? (float)$row['total_revenue'] : 0.0,
         ];
@@ -292,6 +344,12 @@ final class MySqlOrderRepository implements OrderRepositoryInterface
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([':filter_id' => $filterId]);
         $rows = $stmt->fetchAll();
+        if (empty($rows)) {
+            return [];
+        }
+
+        $orderIds = array_map(static fn(array $r): int => (int)$r['id'], $rows);
+        $itemsByOrder = $this->fetchOrderItemsForOrders($orderIds);
 
         $result = [];
         foreach ($rows as $row) {
@@ -308,10 +366,43 @@ final class MySqlOrderRepository implements OrderRepositoryInterface
                 'customer_phone' => (string)($row['customer_phone'] ?? ''),
                 'restaurant_name' => (string)($row['restaurant_name'] ?? 'Bilinmeyen Restoran'),
                 'courier_name' => $row['courier_name'] !== null ? (string)$row['courier_name'] : null,
-                'items' => array_map(static fn(OrderItem $i): array => $i->toArray(), $this->fetchOrderItems($oid)),
+                'items' => array_map(static fn(OrderItem $i): array => $i->toArray(), $itemsByOrder[$oid] ?? []),
             ];
         }
         return $result;
+    }
+
+    /**
+     * @param int[] $orderIds
+     * @return array<int, OrderItem[]>
+     */
+    private function fetchOrderItemsForOrders(array $orderIds): array
+    {
+        $uniqueIds = array_values(array_unique(array_filter($orderIds, static fn(int $id): bool => $id > 0)));
+        if (empty($uniqueIds)) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($uniqueIds), '?'));
+        $stmt = $this->pdo->prepare(
+            "SELECT id, order_id, menu_item_id, item_name, quantity, unit_price, subtotal FROM order_items WHERE order_id IN ({$placeholders}) ORDER BY order_id ASC, id ASC"
+        );
+        $stmt->execute($uniqueIds);
+
+        $grouped = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $oid = (int)$row['order_id'];
+            $grouped[$oid][] = new OrderItem(
+                id: (int)$row['id'],
+                orderId: $oid,
+                menuItemId: (int)$row['menu_item_id'],
+                name: (string)$row['item_name'],
+                quantity: (int)$row['quantity'],
+                unitPrice: (float)$row['unit_price'],
+                subtotal: (float)$row['subtotal']
+            );
+        }
+        return $grouped;
     }
 
     /**
@@ -348,9 +439,13 @@ final class MySqlOrderRepository implements OrderRepositoryInterface
         if (empty($rows)) {
             return [];
         }
+        $orderIds = array_map(static fn(array $r): int => (int)$r['id'], $rows);
+        $itemsByOrder = $this->fetchOrderItemsForOrders($orderIds);
+
         $orders = [];
         foreach ($rows as $row) {
-            $orders[] = $this->hydrateOrder($row, $this->fetchOrderItems((int)$row['id']));
+            $oid = (int)$row['id'];
+            $orders[] = $this->hydrateOrder($row, $itemsByOrder[$oid] ?? []);
         }
         return $orders;
     }

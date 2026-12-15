@@ -3,7 +3,7 @@
 **Ders:** PHP Programlama – Tasarım ve Mimari (Aşama 1–3 Final)  
 **Proje Adı:** Cravelo — Yemek Sipariş ve Akıllı Kurye Takip Sistemi (Food Delivery & Smart Courier Dispatch)  
 **Proje Sahibi ve Geliştirici (Bireysel Proje):**
-- **Proje Yöneticisi, Yazılım Mimarı, Veri/Test & Arayüz Sorumlusu:** **Mustafa Güreşir (`@mustafaguresir`)** — Proje vizyonu, katmanlı mimari, State/Strategy/Repository desenleri, MySQL 3NF & JSON veri tasarımı, 62 PHPUnit (303 assertion) + 306 otomatik test (toplam 368), arayüz ve tüm dokümantasyon tek geliştirici tarafından üstlenilmiştir.
+- **Proje Yöneticisi, Yazılım Mimarı, Veri/Test & Arayüz Sorumlusu:** **Mustafa Güreşir (`@mustafaguresir`)** — Proje vizyonu, katmanlı mimari, State/Strategy/Repository desenleri, MySQL 3NF & JSON veri tasarımı, 74 PHPUnit (331 assertion) + 306 otomatik test (toplam 380), arayüz ve tüm dokümantasyon tek geliştirici tarafından üstlenilmiştir.
 
 > **Aşama 3 Final Senkronizasyon Notu:** Bu tasarım belgesi **Cravelo** projesinin Aşama 1 mimari planını, Aşama 2 JSON prototipini ve **Aşama 3 (MySQL/MariaDB PDO Üretim Sürümü)** güncellemelerini birleştirir:
 > 1. Veritabanı katmanı 11 tablolu 3NF **MySQL 8.0 / MariaDB InnoDB** şemasına (`database/schema.sql` & `database/migrations/001..003`) ve aynı Repository arayüzlerini uygulayan 5 somut **`MySql*Repository`** PDO sınıfına geçirilmiştir (`RepositoryFactory` `.env` ile `DB_DRIVER=mysql` seçtiğinde aktifleşir, `.env` yoksa geriye dönük `Json*Repository` + `flock(LOCK_EX)` devrede kalır).
@@ -38,7 +38,7 @@ Sistem, **Katmanlı Mimari (Layered Architecture)** prensiplerine harfiyen uygun
 
 | Katman | Görevi | Asla Yapmaz | Bizim Projemizdeki Karşılığı |
 | :--- | :--- | :--- | :--- |
-| **Router / API** | URL ve HTTP metoduna göre ilgili Controller metodunu seçer | İş kuralı veya SQL içermez | `POST /orders/transition` → `OrderController::changeStatus` (`public/api.php`) |
+| **Router / API** | URL ve HTTP metoduna göre ilgili Controller metodunu seçer | İş kuralı veya SQL içermez | `POST /api?action=change_status` → `ApiController::handleRequest()` (`public/index.php`) |
 | **Controller** | `Request` / `$_POST` / `$_GET` verilerini karşılar, CSRF & RBAC yetki kontrolü yapar, Servisi çağırır, JSON/View veya `303 Redirect` döner | SQL sorgusu yazmaz, kurye puanı veya sipariş tutarı hesaplamaz | `OrderController`, `HomeController`, `ApiController`, `AuthController` |
 | **Service** | Çekirdek algoritma, durum makinesi (State Machine), Haversine küresel mesafe hesabı, kurye puanlama ve platform özellikleri | `$_POST`/`$_GET` doğrudan okumaz, HTML çıktısı üretmez | `OrderService`, `OrderStateMachineService`, `CourierAssignmentService`, `HaversineDistanceService`, `PlatformFeatureService` |
 | **Repository** | Veritabanı sorgularını (PDO transaction, koşullu UPDATE, çoklu JOIN, INSERT) ve JSON yedeğini soyutlar | İş kuralı içermez, Controller katmanı ile doğrudan konuşmaz | `RepositoryFactory`, `OrderRepositoryInterface`, `MySqlOrderRepository`, `CourierRepositoryInterface`, `MySqlCourierRepository`, `PlatformDataRepositoryInterface`, `MySqlPlatformDataRepository` |
@@ -52,64 +52,36 @@ Sistem, **Katmanlı Mimari (Layered Architecture)** prensiplerine harfiyen uygun
 
 ```text
 yemek-kurye-sistemi/
-├── composer.json                       # PSR-4 otomatik yükleme ve bağımlılıklar
-├── .gitignore                          # vendor/, database/*.sqlite, geçici dosyalar
+├── .env.example                        # Doldurulabilir MySQL/MariaDB ortam şablonu
+├── composer.json & composer.lock       # PSR-4 otomatik yükleme, PHPUnit 11 & PHPStan
+├── .gitignore                          # vendor/, .env, php/, geçici dosyalar
+├── bin/
+│   ├── migrate.php                     # Artımlı SQL migration çalıştırıcı (001..003)
+│   ├── seed_db.php                     # MySQL/MariaDB ilişkisel örnek veri yükleyici
+│   └── seed.php                        # JSON yedek deposu tohumlayıcı
 ├── public/
-│   ├── index.php                       # Front Controller (Uygulamanın giriş noktası)
+│   ├── index.php                       # Front Controller (Tek giriş noktası)
 │   └── js/
-│       ├── live-order.js               # Müşteri canlı sipariş AJAX takip betiği
-│       └── kitchen-poll.js             # Restoran mutfak paneli canlı sipariş çekme betiği
+│       ├── app.js, state.js, data.js, map.js # İstemci uygulama, AJAX ve harita katmanı
+│       └── features/*.js               # KDS, kurye, yönetici, müşteri & katalog senkronu
 ├── src/
-│   ├── Enum/                           # PHP 8.1 Destekli Tip Güvenli Enum'lar
-│   │   ├── OrderStatus.php             # ALINDI, HAZIRLANIYOR, HAZIR, YOLDA, TESLIM_EDILDI, IPTAL
-│   │   ├── UserRole.php                # CUSTOMER, RESTAURANT, COURIER, ADMIN
-│   │   └── CourierStatus.php           # MUSAIT, MESGUL, OFFLINE
-│   ├── Controller/                     # İstekleri karşılayan Controller katmanı
-│   │   ├── OrderController.php         # Sipariş oluşturma, durum güncelleme, sepet işlemleri
-│   │   ├── CourierController.php       # Kurye panel işlemleri ve teslimat bildirimleri
-│   │   ├── RestaurantController.php    # Mutfak paneli ve günlük ciro/satış raporu
-│   │   └── AuthController.php          # Rol bazlı giriş ve oturum denetimi
-│   ├── Service/                        # İş kuralları ve Çekirdek Algoritmalar
-│   │   ├── OrderStateMachineService.php # Durum geçişi denetimi ve kural motoru
-│   │   ├── CourierAssignmentService.php # Manhattan mesafe + iş yükü kurye atama algoritması
-│   │   ├── ReportService.php           # Restoran günlük satış ve kurye performans raporlama
-│   │   ├── State/                      # State Tasarım Deseni Somut Sınıfları
-│   │   │   ├── OrderStateInterface.php
-│   │   │   ├── ReceivedState.php       (Alındı)
-│   │   │   ├── PreparingState.php      (Hazırlanıyor)
-│   │   │   ├── ReadyState.php          (Hazır)
-│   │   │   ├── OnWayState.php          (Yolda)
-│   │   │   ├── DeliveredState.php      (Teslim Edildi)
-│   │   │   └── CancelledState.php      (İptal Edildi)
-│   │   └── Courier/
-│   │       ├── AssignmentStrategyInterface.php (Strategy Deseni)
-│   │       └── ScoreBasedAssignmentStrategy.php (Puan = Mesafe + 2*AktifSipariş)
-│   ├── Repository/                     # Veritabanı Arayüzleri ve Somut Sınıflar
-│   │   ├── OrderRepositoryInterface.php
-│   │   ├── SqliteOrderRepository.php   (Koşullu UPDATE ve JOIN sorguları)
-│   │   ├── CourierRepositoryInterface.php
-│   │   ├── SqliteCourierRepository.php
-│   │   ├── RestaurantRepositoryInterface.php
-│   │   └── SqliteRestaurantRepository.php
-│   └── Model/                          # Saf Veri Taşıyıcı Modeller (Entities)
-│       ├── Order.php
-│       ├── OrderItem.php
-│       ├── Courier.php
-│       ├── Restaurant.php
-│       ├── MenuItem.php
-│       ├── User.php
-│       └── OrderStatusLog.php
-├── views/                              # HTML ve Blade benzeri PHP şablonları
-│   ├── customer/                       # Müşteri menü, sepet ve canlı sipariş takip sayfaları
-│   ├── restaurant/                     # Restoran mutfak ve günlük ciro rapor ekranları
-│   ├── courier/                        # Kurye görev ve harita rota panelleri
-│   └── admin/                          # Yönetici genel sistem izleme ve kurye atama denetimi
-├── database/                           # SQLite veritabanı dosyası ve DDL şeması
-├── docs/                               # Tasarım ve analiz dokümantasyonu
-│   ├── tasarim.md                      # Bu tasarım belgesi
-│   └── wireframes/                     # 5 adet PNG ekran taslağı
-├── storage/                            # Loglar ve geçici veriler
-└── tests/                              # PHPUnit testleri (Geçersiz durum geçişi & Kurye puanı testleri)
+│   ├── Core/                           # Controller, Request, Response, Router, Session, View
+│   ├── Database/                       # DatabaseConfig & PDO DatabaseConnection
+│   ├── Enum/                           # OrderStatus, UserRole, CourierStatus
+│   ├── Controller/                     # AuthController, HomeController, OrderController, ApiController
+│   ├── Service/                        # OrderService, PlatformFeatureService, AuthService, Haversine
+│   │   ├── State/                      # OrderStateInterface & 6 somut durum sınıfı
+│   │   └── Courier/                    # AssignmentStrategyInterface & ScoreBasedAssignmentStrategy
+│   ├── Repository/                     # *RepositoryInterface, RepositoryFactory
+│   │   ├── MySql/                      # Aşama 3 PDO MySQL/MariaDB depoları (5 sınıf)
+│   │   ├── Json/                       # Geriye dönük flock korumalı JSON depoları (5 sınıf)
+│   │   └── InMemory/                   # Birim testleri için bellek içi sahte depolar
+│   └── Model/                          # Order, OrderItem, Courier, Restaurant, MenuItem, User, OrderStatusLog
+├── views/                              # PHP görünümleri (layouts/, auth/, dashboard/, errors/, landing.php)
+├── database/                           # schema.sql (11 tablo), seed.sql, migrations/001..003
+├── docs/                               # srs.md, tasarim.md, izlenebilirlik.md, test-raporu.md, guvenlik.md, ai-gunlugu.md, surec-raporu.md
+├── storage/                            # DB_DRIVER=json yedeği (flock korumalı JSON dosyaları)
+└── tests/                              # PHPUnit 11 (PDO & InMemory), Standalone PHP, Python & Node.js testleri
 ```
 
 ---
@@ -121,22 +93,20 @@ Kılavuzdaki **en az 12 sınıf** kuralına tam uyumlu olarak; Controller, Servi
 ```mermaid
 classDiagram
     class OrderController {
-        +createOrder(array cartData) void
-        +transitionState(int orderId, string targetStatus) void
-        +cancel(int orderId) void
-        +trackLive(int orderId) void
+        +create(Request req) void
+        +show(Request req, int orderId) void
+        +cancel(Request req, int orderId) void
     }
 
-    class RestaurantController {
-        +kitchenView() void
-        +markReady(int orderId) void
-        +dailyReport(int restaurantId) void
+    class ApiController {
+        +handleRequest(Request req) void
+        +handleOrderStatus(Request req) void
+        +handleKdsOrders(Request req) void
+        +handleCourierTasks(Request req) void
     }
 
-    class CourierController {
-        +myTasks() void
-        +startDelivery(int orderId) void
-        +completeDelivery(int orderId) void
+    class HomeController {
+        +index(Request req) void
     }
 
     class OrderStateMachineService {
@@ -252,8 +222,8 @@ classDiagram
     }
 
     OrderController ..> OrderStateMachineService : dependency
-    RestaurantController ..> OrderStateMachineService : dependency
-    CourierController ..> OrderStateMachineService : dependency
+    ApiController ..> OrderStateMachineService : dependency
+    HomeController ..> OrderStateMachineService : dependency
     OrderStateMachineService --> OrderRepositoryInterface : association
     OrderStateMachineService --> CourierAssignmentService : association
     OrderStateMachineService --> OrderStateInterface : uses State Pattern
@@ -287,7 +257,7 @@ sequenceDiagram
     participant CR as MySqlCourierRepository
     participant OR as MySqlOrderRepository
 
-    R->>C: POST /orders/mark-ready (orderId: 1042)
+    R->>C: POST /api?action=change_status (order_id: 1042, status: "hazir")
     C->>S: applyTransition(1042, OrderStatus::HAZIR)
     S->>OR: findById(1042)
     OR-->>S: Order (Mevcut Durum: HAZIRLANIYOR)

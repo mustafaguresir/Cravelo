@@ -121,7 +121,7 @@
                 </div>
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                     <input type="date" class="form-input" id="kds-report-date" style="width:160px;padding:7px 10px;border-radius:10px;" aria-label="Rapor Tarihi">
-                    <button type="button" class="btn btn-sm btn-outline" onclick="loadKdsDailyReport()" style="border-radius:9999px;">
+                    <button type="button" class="btn btn-sm btn-outline" onclick="loadKdsDailyReport(true)" style="border-radius:9999px;">
                         <i class="fa-solid fa-arrows-rotate"></i> Raporu Getir
                     </button>
                     <button type="button" class="btn btn-sm btn-primary" onclick="exportKdsDailyReportCsv()" style="border-radius:9999px;">

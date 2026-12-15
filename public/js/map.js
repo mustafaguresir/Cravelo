@@ -1019,7 +1019,7 @@ const GustoMap = (function () {
 
         // Kurye Marker
         const curCourier = (state.couriers || []).find(c => c.id === state.selectedCourierId) || (state.couriers || [])[0];
-        const curGps = activeOrder
+        const curGps = (activeOrder && courierAnimInterval)
             ? gridToGps(currentAnimPos.x, currentAnimPos.y)
             : ((curCourier && curCourier.lat && curCourier.lon) ? [curCourier.lat, curCourier.lon] : gridToGps(curCourier?.x ?? 14, curCourier?.y ?? 10));
         const courierPopupHtml = `

@@ -306,7 +306,7 @@ const GustoState = (function () {
         let bestCourier = null;
         let lowestScore = Infinity;
 
-        const available = state.couriers.filter(c => c.status !== 'mesgul');
+        const available = state.couriers.filter(c => c.status !== 'mesgul' && c.status !== 'offline');
         const pool = available.length > 0 ? available : state.couriers;
 
         pool.forEach(c => {

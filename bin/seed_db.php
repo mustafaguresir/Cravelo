@@ -8,6 +8,11 @@ declare(strict_types=1);
  *   php bin/seed_db.php --fresh  (Tabloları temizleyip sıfırdan yükleme)
  */
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit("Bu betik yalnızca CLI üzerinden çalıştırılabilir.\n");
+}
+
 $composerAutoload = __DIR__ . '/../vendor/autoload.php';
 if (file_exists($composerAutoload)) {
     require_once $composerAutoload;
@@ -38,6 +43,7 @@ echo "Cravelo Aşama 3: MySQL / MariaDB Örnek Veri Yükleyici (Seeder)\n";
 echo "==============================================================\n";
 
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+try {
 if ($fresh) {
     foreach (['user_wallets', 'user_addresses', 'order_messages', 'reviews', 'order_status_log', 'order_items', 'orders', 'couriers', 'menu_items', 'restaurants', 'users'] as $tbl) {
         $pdo->exec("TRUNCATE TABLE {$tbl}");
@@ -153,7 +159,7 @@ $orders = [
 $stmtOrder = $pdo->prepare(
     'INSERT INTO orders (id, customer_id, restaurant_id, courier_id, status, delivery_mode, total_amount, delivery_x, delivery_y, delivery_latitude, delivery_longitude, estimated_delivery_time, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE status = VALUES(status), total_amount = VALUES(total_amount)'
+     ON DUPLICATE KEY UPDATE courier_id = VALUES(courier_id), status = VALUES(status), total_amount = VALUES(total_amount)'
 );
 foreach ($orders as $o) {
     $stmtOrder->execute($o);
@@ -207,10 +213,17 @@ foreach ($reviews as $rev) {
 
 $stmtMsg = $pdo->prepare(
     'INSERT INTO order_messages (id, order_id, sender_id, sender_role, sender_name, message_text)
-     VALUES (1, 3, 7, "courier", "Ali Kaya", "Merhaba Ahmet Bey! Pizza Roma siparişinizi aldım, Moda Caddesi üzerinden 5 dakika içinde kapınızdayım.")
+     VALUES (?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE message_text = VALUES(message_text)'
 );
-$stmtMsg->execute();
+$stmtMsg->execute([
+    1,
+    3,
+    7,
+    'courier',
+    'Ali Kaya',
+    'Merhaba Ahmet Bey! Pizza Roma siparişinizi aldım, Moda Caddesi üzerinden 5 dakika içinde kapınızdayım.',
+]);
 
 $addresses = [
     [1, 1, 'Evim (Moda)', 'Moda Cad. No:14/2 Kadıköy', 18, 14, 40.984000, 29.027000, 'Moda, Kadıköy', 1],
@@ -227,7 +240,9 @@ foreach ($addresses as $addr) {
 }
 
 $pdo->exec('INSERT INTO user_wallets (user_id, wallet_points) VALUES (1, 145) ON DUPLICATE KEY UPDATE wallet_points = VALUES(wallet_points)');
-$pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+} finally {
+    $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+}
 
 echo "[OK] Denetim kayıtları (4), Değerlendirmeler (3), Mesajlar (1), Adresler (3) & Cüzdan yüklendi.\n";
 echo "==============================================================\n";

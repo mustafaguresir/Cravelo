@@ -172,8 +172,7 @@
             localStorage.removeItem('tgo_session');
             sessionStorage.clear();
         } catch (e) {}
-        fetch('api.php?action=logout', { method: 'POST' }).catch(() => {});
-        window.location.href = 'login.html';
+        window.location.href = (window.location.protocol === 'http:' || window.location.protocol === 'https:') ? 'login' : 'login.html';
     </script>
 </body>
 </html>

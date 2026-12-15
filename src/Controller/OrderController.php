@@ -137,6 +137,11 @@ final class OrderController extends Controller
         } else {
             $items = is_array($rawItems) ? $rawItems : [];
         }
+        if (empty($items)) {
+            Session::setFlash('danger', 'Sepetiniz boş olamaz; lütfen en az bir ürün ekleyiniz.');
+            Response::redirect($request->url('/'), 303);
+            return;
+        }
         $couponCode = trim((string)$request->post('coupon_code', ''));
         $deliveryFee = (float)$request->post('delivery_fee', 0.0);
         $tip = (float)$request->post('tip', 0.0);

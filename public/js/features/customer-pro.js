@@ -26,19 +26,24 @@
     if (typeof global.handleUpdateProfile === 'function') {
         const origUpdateProfile = global.handleUpdateProfile;
         global.handleUpdateProfile = async function (e) {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            if (isLoggedInOnServer() && typeof document !== 'undefined') {
+                const nameVal = (document.getElementById('profile-fullname')?.value || '').trim();
+                const phoneVal = (document.getElementById('profile-phone')?.value || '').trim();
+                const emailVal = (document.getElementById('profile-email')?.value || '').trim();
+                const res = await global.craveloApiFetch('/api?action=update_profile', {
+                    method: 'POST',
+                    silentError: false,
+                    body: JSON.stringify({
+                        full_name: nameVal,
+                        phone: phoneVal,
+                        email: emailVal
+                    })
+                });
+                if (!res || !res.ok) return false;
+            }
             origUpdateProfile(e);
-            if (!isLoggedInOnServer()) return;
-            const st = global.GustoState.get();
-            const u = st.currentUser || {};
-            await global.craveloApiFetch('/api?action=update_profile', {
-                method: 'POST',
-                silentError: true,
-                body: JSON.stringify({
-                    full_name: u.fullName || '',
-                    phone: u.phone || '',
-                    email: u.email || ''
-                })
-            });
+            return true;
         };
     }
 
@@ -98,8 +103,16 @@
             const tags = getSelectedRatingTags();
             const comment = (typeof document !== 'undefined' && document.getElementById('review-comment')?.value || '').trim();
 
+            const overlayOrderId = (typeof document !== 'undefined' && document.getElementById('rating-overlay')?.dataset?.orderId)
+                ? Number(document.getElementById('rating-overlay').dataset.orderId)
+                : Number(global.currentRatingOrderId || 0);
             const candidateOrder = st
-                ? ((st.orderHistory || []).find(function (o) { return o && o.status === 'teslim_edildi' && !o.isRated; }) || (st.orderHistory || [])[0])
+                ? (
+                    (overlayOrderId > 0
+                        ? (st.orderHistory || []).find(function (o) { return o && (Number(o.id) === overlayOrderId || Number(o.serverOrderId) === overlayOrderId); })
+                        : null)
+                    || (st.orderHistory || []).find(function (o) { return o && o.status === 'teslim_edildi' && !o.isRated; })
+                )
                 : null;
 
             if (isLoggedInOnServer() && candidateOrder) {
@@ -145,6 +158,8 @@
 
                 if (typeof global.GustoState.persist === 'function') global.GustoState.persist();
                 if (typeof global.closeRatingModal === 'function') global.closeRatingModal();
+                if (typeof global.renderRestaurantGrid === 'function') global.renderRestaurantGrid(st.activeCategory);
+                if (typeof global.renderAccountOrders === 'function') global.renderAccountOrders();
                 if (typeof global.GustoAudio !== 'undefined' && typeof global.GustoAudio.play === 'function') global.GustoAudio.play('win');
                 if (typeof global.showToast === 'function') {
                     global.showToast('🌟', 'Değerlendirmeniz sunucuya kaydedildi! +25 Cravelo Puan eklendi.', 'success');
@@ -328,6 +343,10 @@
         activeChatOrderId = Number(targetOrder.serverOrderId || targetOrder.id || 0);
         const overlay = document.getElementById('chat-overlay');
         if (overlay) overlay.style.display = 'flex';
+        const chatArea = document.getElementById('chat-messages');
+        if (chatArea && isLoggedInOnServer() && activeChatOrderId > 0) {
+            chatArea.innerHTML = '<div class="chat-msg courier">Mesaj geçmişi yükleniyor…</div>';
+        }
 
         stopChatPolling();
         if (isLoggedInOnServer() && activeChatOrderId > 0) {

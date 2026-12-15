@@ -60,6 +60,14 @@ final class JsonOrderRepository implements OrderRepositoryInterface
 
             if (!empty($items)) {
                 $order->items = $items;
+            } elseif (empty($order->items) && $foundIndex >= 0 && !empty($records[$foundIndex]['items'])) {
+                $order->items = Order::fromArray($records[$foundIndex])->items;
+            }
+
+            foreach ($order->items as $it) {
+                if ($it->orderId <= 0) {
+                    $it->orderId = $order->id;
+                }
             }
 
             $data = $order->toArray();

@@ -43,44 +43,74 @@ final class MySqlUserRepository implements UserRepositoryInterface
         if ($user->id > 0) {
             $existing = $this->findById($user->id);
             if ($existing !== null) {
+                $cleanEmail = ($user->email !== null && trim($user->email) !== '')
+                    ? trim($user->email)
+                    : (strtolower(trim($user->username)) . '@cravelo.local');
+
+                $dupUpd = $this->pdo->prepare(
+                    'SELECT id FROM users WHERE id <> :id AND (LOWER(username) = LOWER(:uname) OR LOWER(email) = LOWER(:uemail)) LIMIT 1'
+                );
+                $dupUpd->execute([
+                    ':id' => $user->id,
+                    ':uname' => trim($user->username),
+                    ':uemail' => $cleanEmail,
+                ]);
+                if ($dupUpd->fetch() !== false) {
+                    throw new InvalidArgumentException('Bu kullanıcı adı veya e-posta adresi zaten kullanımda.');
+                }
+
                 $stmt = $this->pdo->prepare(
                     'UPDATE users SET username = :username, email = :email, password_hash = :password_hash, full_name = :full_name, phone = :phone, role = :role WHERE id = :id'
                 );
-                $stmt->execute([
-                    ':username' => $user->username,
-                    ':email' => $user->email ?? ($user->username . '@cravelo.local'),
-                    ':password_hash' => $user->passwordHash,
-                    ':full_name' => $user->fullName,
-                    ':phone' => $user->phone,
-                    ':role' => $user->role->value,
-                    ':id' => $user->id,
-                ]);
+                try {
+                    $stmt->execute([
+                        ':username' => $user->username,
+                        ':email' => $cleanEmail,
+                        ':password_hash' => $user->passwordHash,
+                        ':full_name' => $user->fullName,
+                        ':phone' => $user->phone,
+                        ':role' => $user->role->value,
+                        ':id' => $user->id,
+                    ]);
+                } catch (\PDOException $e) {
+                    if ((string)$e->getCode() === '23000') {
+                        throw new InvalidArgumentException('Bu kullanıcı adı veya e-posta adresi zaten kullanımda.');
+                    }
+                    throw $e;
+                }
                 return $user->id;
             }
-        }
-
-        $dup = $this->pdo->prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(:uname) LIMIT 1');
-        $dup->execute([':uname' => trim($user->username)]);
-        if ($dup->fetch() !== false) {
-            throw new InvalidArgumentException('Bu kullanıcı adı zaten kullanımda.');
         }
 
         $email = $user->email !== null && trim($user->email) !== ''
             ? trim($user->email)
             : (strtolower(trim($user->username)) . '@cravelo.local');
 
+        $dup = $this->pdo->prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(:uname) OR LOWER(email) = LOWER(:uemail) LIMIT 1');
+        $dup->execute([':uname' => trim($user->username), ':uemail' => $email]);
+        if ($dup->fetch() !== false) {
+            throw new InvalidArgumentException('Bu kullanıcı adı veya e-posta adresi zaten kullanımda.');
+        }
+
         $stmt = $this->pdo->prepare(
             'INSERT INTO users (username, email, password_hash, full_name, phone, role, created_at) VALUES (:username, :email, :password_hash, :full_name, :phone, :role, :created_at)'
         );
-        $stmt->execute([
-            ':username' => $user->username,
-            ':email' => $email,
-            ':password_hash' => $user->passwordHash,
-            ':full_name' => $user->fullName,
-            ':phone' => $user->phone,
-            ':role' => $user->role->value,
-            ':created_at' => $user->createdAt ?? date('Y-m-d H:i:s'),
-        ]);
+        try {
+            $stmt->execute([
+                ':username' => $user->username,
+                ':email' => $email,
+                ':password_hash' => $user->passwordHash,
+                ':full_name' => $user->fullName,
+                ':phone' => $user->phone,
+                ':role' => $user->role->value,
+                ':created_at' => $user->createdAt ?? date('Y-m-d H:i:s'),
+            ]);
+        } catch (\PDOException $e) {
+            if ((string)$e->getCode() === '23000') {
+                throw new InvalidArgumentException('Bu kullanıcı adı veya e-posta adresi zaten kullanımda.');
+            }
+            throw $e;
+        }
 
         $user->id = (int)$this->pdo->lastInsertId();
         return $user->id;

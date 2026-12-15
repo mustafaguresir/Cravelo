@@ -1,9 +1,9 @@
 # Cravelo — Production Dockerfile (Render.com & Local Docker uyumlu)
-# Base: Resmi PHP 8.2 + Apache (Saf PHP 8.2+ katmanlı MVC, veritabanısız JSON)
+# Base: Resmi PHP 8.2 + Apache (Saf PHP 8.2+ katmanlı MVC, MySQL PDO + JSON)
 FROM php:8.2-apache
 
-# Performans için OPcache uzantısını etkinleştir (harici bağımlılık gerekmez)
-RUN docker-php-ext-install opcache
+# Performans ve MySQL/MariaDB PDO bağlantısı için gerekli uzantıları etkinleştir
+RUN docker-php-ext-install opcache pdo_mysql
 
 # Front Controller temiz URL yönlendirmesi için Apache mod_rewrite aç
 RUN a2enmod rewrite

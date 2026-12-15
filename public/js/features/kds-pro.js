@@ -8,6 +8,7 @@
 
     let lastKdsReportFetchTs = 0;
     let lastKdsReportRestId = 0;
+    let lastKdsReportDate = '';
 
     function safeEscape(val) {
         if (typeof global.escapeHtml === 'function') return global.escapeHtml(val);
@@ -185,6 +186,15 @@
             });
         }
 
+        if (!Array.isArray(st.outOfStockItemIds)) st.outOfStockItemIds = [];
+        const savedIdNum = Number(savedItem.id);
+        const oosIdx = st.outOfStockItemIds.indexOf(savedIdNum);
+        if (savedItem.available === false) {
+            if (oosIdx === -1) st.outOfStockItemIds.push(savedIdNum);
+        } else if (oosIdx !== -1) {
+            st.outOfStockItemIds.splice(oosIdx, 1);
+        }
+
         if (typeof global.GustoState.persist === 'function') global.GustoState.persist();
         closeKdsItemModal();
         if (typeof global.renderResPanel === 'function') global.renderResPanel();
@@ -235,11 +245,12 @@
         const dateVal = (dateEl && dateEl.value) ? dateEl.value : todayIsoDate();
 
         const now = Date.now();
-        if (!force && lastKdsReportRestId === restId && (now - lastKdsReportFetchTs) < 8000) {
+        if (!force && lastKdsReportRestId === restId && lastKdsReportDate === dateVal && (now - lastKdsReportFetchTs) < 8000) {
             return global._lastKdsReport || null;
         }
         lastKdsReportFetchTs = now;
         lastKdsReportRestId = restId;
+        lastKdsReportDate = dateVal;
 
         let report = null;
         if (typeof global.isCraveloHttpServer === 'function' && global.isCraveloHttpServer() && global.ACTIVE_SESSION && global.ACTIVE_SESSION.id) {

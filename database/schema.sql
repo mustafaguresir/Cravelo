@@ -89,6 +89,8 @@ CREATE TABLE IF NOT EXISTS orders (
     INDEX idx_orders_customer (customer_id),
     INDEX idx_orders_restaurant (restaurant_id),
     INDEX idx_orders_courier (courier_id),
+    INDEX idx_orders_rest_date (restaurant_id, created_at),
+    INDEX idx_orders_mode (delivery_mode),
     CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) REFERENCES users(id),
     CONSTRAINT fk_orders_restaurant FOREIGN KEY (restaurant_id) REFERENCES restaurants(id),
     CONSTRAINT fk_orders_courier FOREIGN KEY (courier_id) REFERENCES couriers(id) ON DELETE SET NULL
@@ -138,7 +140,8 @@ CREATE TABLE IF NOT EXISTS reviews (
     comment VARCHAR(500) NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_reviews_restaurant (restaurant_id),
-    INDEX idx_reviews_order_user (order_id, user_id),
+    INDEX idx_reviews_rest_created (restaurant_id, created_at),
+    UNIQUE KEY uk_reviews_order_user (order_id, user_id),
     CONSTRAINT fk_reviews_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE SET NULL,
     CONSTRAINT fk_reviews_restaurant FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE,
     CONSTRAINT fk_reviews_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -182,10 +185,5 @@ CREATE TABLE IF NOT EXISTS user_wallets (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_wallets_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 12. Performans & Raporlama İndeksleri (Migration 003)
-CREATE INDEX idx_orders_rest_date ON orders (restaurant_id, created_at);
-CREATE INDEX idx_orders_mode ON orders (delivery_mode);
-CREATE INDEX idx_reviews_rest_created ON reviews (restaurant_id, created_at);
 
 SET FOREIGN_KEY_CHECKS = 1;

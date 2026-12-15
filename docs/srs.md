@@ -54,7 +54,7 @@ Dersin resmi şartnamesi uyarınca sistemin sınırları kesin olarak çizilmiş
   *Bir sistem yöneticisi olarak*, tüm sipariş akışını ve kurye filosunu denetleyebilmek, kullanıcı parolalarının şifreli tutulmasını ve müşterilerin başkalarının siparişlerine yetkisiz erişememesini (IDOR) güvenceye almak istiyorum.  
   *Kabul Kriterleri:* Parolalar `password_hash` ile Bcrypt şifrelenir (FR-15). IDOR saldırıları 403 Forbidden ile engellenir (NFR-01). Veritabanısız depolamada veriler `flock(LOCK_EX)` ile atomik saklanır (FR-08, FR-09).
 
-### 2.2 Mimari Tasarım Prensipleri
+### 2.3 Mimari Tasarım Prensipleri
 - **Katmanlı Mimari (Layered Architecture):** `Router → Controller → Service → Repository → Model/Database`.
 - **Katman Atlaması Yasağı:** Controller asla doğrudan SQL yazamaz veya Repository ile konuşamaz; mutlaka Service katmanını çağırır.
 - **Veri Yalıtımı:** JSON (`Json*Repository`) katmanından MySQL/MariaDB (`MySql*Repository`) PDO katmanına geçildiğinde yalnızca `src/Repository/` altındaki somut sınıflar ve `RepositoryFactory` devrededir; Controller, Service ve durum makinesi iş kodu değişmez.
@@ -75,7 +75,7 @@ Dersin resmi şartnamesi uyarınca sistemin sınırları kesin olarak çizilmiş
 * **FR-05 (Ağırlıklı Kurye Puanlama Formülü):** Sistem müsait kuryeler arasından en uygun olanı şu formülle seçmelidir:
   $$\text{Puan} = \text{Mesafe (km)} + 2 \times \text{Aktif Sipariş Sayısı}$$
   *Kural:* En düşük puana sahip kurye seçilir.
-* **FR-06 (Kurye Seçim Test Doğrulaması):** Yakında ama meşgul olan Kurye Ali ($0.71\text{ km}$, 2 sipariş $\rightarrow$ Puan: 4.71) yerine, daha uzakta ama boşta olan Kurye Veli ($1.26\text{ km}$, 0 sipariş $\rightarrow$ Puan: 1.26) seçilmelidir *(Sunum Kanıtı 2)*.
+* **FR-06 (Kurye Seçim Test Doğrulaması):** Yakında ama meşgul olan Kurye Ali ($0.71\text{ km}$, 2 sipariş $\rightarrow$ Puan: 4.71) yerine, daha uzakta ama boşta olan Kurye Veli ($1.31\text{ km}$, 0 sipariş $\rightarrow$ Puan: 1.31) seçilmelidir *(Sunum Kanıtı 2)*.
 * **FR-07 (Müsait Kurye Yoksa Bekleme Kuyruğu):** Bölgede müsait kurye yoksa sistem `NoAvailableCourierException` fırlatmalı, sipariş hazır kuyruğunda bekletilmeli ve HTTP `409 Conflict` dönmelidir.
 
 ### 3.3 Veritabanı ve Atomik İşlemler (Repository & Unit of Work)
@@ -86,9 +86,11 @@ Dersin resmi şartnamesi uyarınca sistemin sınırları kesin olarak çizilmiş
   `UPDATE couriers SET active_orders_count = active_orders_count + 1 WHERE id = :id AND status = 'musait'`.
 
 ### 3.4 Kullanıcı Arayüzü ve Canlı Senkronizasyon (AJAX)
-* **FR-12 (Sayfa Yenilemesiz Canlı Takip):** Müşteri canlı sipariş takip paneli, restoran durum güncellediğinde F5 yapılmaksızın 3 saniyelik AJAX polling ile anlık olarak güncellenmelidir *(Sunum Kanıtı 3)*.
-* **FR-13 (Restoran Günlük Satış Raporu):** Restoran mutfak panelinde o gün teslim edilen siparişlerin toplam adedi ve toplam cirosu dinamik olarak raporlanmalıdır (`getDailySummary`).
+* **FR-12 (Sayfa Yenilemesiz Canlı Takip):** Müşteri canlı sipariş takip paneli, restoran durum güncellediğinde F5 yapılmaksızın 5 saniyelik AJAX polling (`craveloApiFetch`) ile anlık olarak güncellenmelidir *(Sunum Kanıtı 3)*.
+* **FR-13 (Restoran Günlük Satış Raporu):** Restoran mutfak panelinde o gün teslim edilen siparişlerin toplam adedi ve toplam cirosu dinamik olarak raporlanmalıdır (`getDailySummary` / `getDailyReport`).
 * **FR-14 (Kota Gereksinimi):** Sistem en az 3 restoran ve toplamda en az 10 ürün içermelidir (Projemizde 7 restoran ve 27 ürün aktiftir).
+* **FR-15 (Parola Güvenliği ve Rol Kilidi):** Kullanıcı parolaları `password_hash()` (Bcrypt) ile şifrelenmeli, kayıt ekranından yalnızca `customer` rolü açılabilmeli ve tek yetkili yönetici hesabı (`admin_mustafa`) tohum verisiyle korunmalıdır.
+* **FR-16 (Girdi Sınır Değerleri):** Kayıt sırasında 3 karakterden kısa kullanıcı adı ve 6 karakterden kısa parola reddedilmeli; geçerli sınır değerleri kabul edilmelidir.
 
 ---
 
@@ -96,9 +98,9 @@ Dersin resmi şartnamesi uyarınca sistemin sınırları kesin olarak çizilmiş
 
 | Kod | Kategori | Gereksinim Açıklaması |
 |---|---|---|
-| **NFR-01** | **Performans** | AJAX durum sorgulamaları ve API yanıtları yerel veritabanında 200 ms altında yanıt vermelidir. Sık sorgulanan `status` sütunlarında indeks bulunmalıdır. |
-| **NFR-02** | **Güvenlik** | Kullanıcı şifreleri veritabanında `password_hash` ile tutulmalı, SQL Enjeksiyonuna karşı tüm sorgularda PDO Prepared Statements kullanılmalıdır. |
-| **NFR-03** | **Veri Bütünlüğü** | Veritabanında 3NF uygulanmalı, `orders` tablosunda kurye adı/koordinatı saklanmamalıdır (Foreign Key ve Cascade kuralları aktif olmalıdır). |
+| **NFR-01** | **IDOR & Erişim Güvenliği** | Müşteriler başka kullanıcıların siparişlerine URL/API manipülasyonu ile erişememelidir (`403 Forbidden`); tüm sorgularda PDO Native Prepared Statements (`EMULATE_PREPARES = false`) ve CSRF koruması aktif olmalıdır. |
+| **NFR-02** | **RBAC & Parola Güvenliği** | Yönetici (`admin`), restoran (`restaurant`), kurye (`courier`) ve müşteri (`customer`) rolleri katı biçimde izole edilmeli; parolalar yalnızca `password_hash` (Bcrypt) ile saklanmalıdır. |
+| **NFR-03** | **Performans & Veri Bütünlüğü** | Veritabanında 3NF ve InnoDB Foreign Key/Cascade kuralları uygulanmalı, sık sorgulanan sütunlarda indeks (`idx_orders_status`, `idx_orders_rest_date`, `uk_reviews_order_user`) bulunmalı ve yerel AJAX yanıtları 200 ms altında dönmelidir. |
 | **NFR-04** | **Taşınabilirlik** | Kod tabanı PSR-4 otomatik yükleme standardına uymalı, hiçbir dosyada `require_once` spagettisi bulunmamalıdır. |
 | **NFR-05** | **Kullanılabilirlik** | Arayüz modern renk paleti, koyu/açık tema desteği, termal durum göstergeleri ve mobil uyumlu responsive ızgara yapısına sahip olmalıdır. |
 
@@ -109,7 +111,7 @@ Dersin resmi şartnamesi uyarınca sistemin sınırları kesin olarak çizilmiş
 | Kanıt No | Resmi Şartname Kriteri | Sistemdeki Teknik Çözüm | Otomatik Test Dosyası |
 |:---:|---|---|---|
 | **Kanıt 1** | Geçersiz durum geçişinin reddi (Yolda $\rightarrow$ Hazırlanıyor engeli) | `OnWayState` ve `OrderStateMachineService` HTTP 400 döner. | `tests/verify_system.py::test_proof_1` |
-| **Kanıt 2** | İki kurye arasında doğru seçimi gösteren birim testi | Haversine + iş yükü formülüyle Kurye Veli (Puan: 1.26) seçilir. | `tests/verify_system.py::test_proof_2` |
+| **Kanıt 2** | İki kurye arasında doğru seçimi gösteren birim testi | Haversine + iş yükü formülüyle Kurye Veli (Puan: 1.31) seçilir. | `tests/verify_system.py::test_proof_2` |
 | **Kanıt 3** | Müşteri panelinin sayfa yenilemeden güncellenmesi | `public/js/state.js` ve AJAX polling mekanizması. | Canlı Web Arayüzü & Playwright Testi |
 
 ---

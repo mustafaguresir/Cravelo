@@ -1,8 +1,9 @@
 @echo off
-title Cravelo Asama 2 - Web Sunucusu (PHP 8.2)
+cd /d "%~dp0"
+title Cravelo Asama 3 - Web Sunucusu (PHP 8.2)
 color 0B
 echo ===========================================================================
-echo   CRAVELO ASAMA 2: PROJE BASLATILIYOR (PHP 8.2)...
+echo   CRAVELO ASAMA 3: PROJE BASLATILIYOR (PHP 8.2 + MySQL PDO / JSON)...
 echo ===========================================================================
 echo.
 

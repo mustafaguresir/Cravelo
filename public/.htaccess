@@ -2,6 +2,11 @@
 # Cravelo — Public Dizin Apache Rewrite (Front Controller Yönlendirmesi)
 # ==============================================================================
 DirectoryIndex index.php
+Options -Indexes
+
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
 
 <IfModule mod_rewrite.c>
     RewriteEngine On

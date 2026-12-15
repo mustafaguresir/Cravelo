@@ -2,9 +2,18 @@
 # Cravelo — Kök Dizin Apache Yapılandırması (XAMPP / WAMP Uyumluluğu)
 # ==============================================================================
 DirectoryIndex index.php
+Options -Indexes
+
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteRule ^$ public/ [L]
     RewriteRule (.*) public/$1 [L]
+</IfModule>
+
+<IfModule !mod_rewrite.c>
+    RedirectMatch 404 (^|/)(storage|src|views|bin|database|vendor|tests)(/|$)
 </IfModule>

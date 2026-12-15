@@ -30,7 +30,7 @@ Projemizin ayırt edici ve çözümü zor olan iki ana çekirdek problemi bulunm
 
 ---
 
-## 2. Aşama 2 Haftalık İş Özeti ve Görev Dağılımı
+## 2. Aşama 2 ve Aşama 3 Haftalık İş Özeti ve Görev Dağılımı
 
 | Hafta | Planlanan ve Gerçekleştirilen İş Paketleri | Sorumlu Grup Üyeleri | Somut Çıktılar / Dosyalar |
 | :--- | :--- | :--- | :--- |
@@ -40,7 +40,7 @@ Projemizin ayırt edici ve çözümü zor olan iki ana çekirdek problemi bulunm
 | **8. Hafta** | **44 adet PHPUnit 11 birim testi** (`tests/Unit/*`), InMemory sahte depolar, **PHPStan Seviye 5 (0 hata)**, mutasyon testi deneyleri ve izlenebilirlik matrisi oluşturulması. | **Mustafa Güreşir** | `tests/Unit/*`, `phpstan.neon`, `src/Repository/InMemory/*`, `docs/izlenebilirlik.md` |
 | **9. Hafta** | XAMPP/WAMP uyumluluğu (`.htaccess`, `Request::detectBasePath()`), tek giriş noktalı gerçek `fetch()` AJAX kısmi yenileme (`craveloApiFetch`), modern Cravelo arayüzü (Açık/Koyu mod), hata ekranları (403/404/500) ve akademik savunma sunumu. | **Mustafa Güreşir** | `.htaccess`, `public/.htaccess`, `public/js/app.js`, `views/*`, `docs/surec-raporu.md` |
 | **10–12. Hafta (Aşama 3)** | `DatabaseConfig` (`.env`), `DatabaseConnection` (`PDO` + `EMULATE_PREPARES=false`), `PlatformDataRepositoryInterface`, 5 somut `MySql*Repository` sınıfı, `RepositoryFactory` çift sürücü seçimi; `001..003` SQL migration dosyaları, `bin/migrate.php` ve `bin/seed_db.php` CLI betikleri. | **Mustafa Güreşir** | `src/Database/*`, `src/Repository/MySql/*`, `src/Repository/RepositoryFactory.php`, `database/migrations/*`, `bin/migrate.php`, `bin/seed_db.php` |
-| **13–14. Hafta (Aşama 3 Final)** | `PdoMySqlRepositoriesTest` (8 PDO/Transaction/JOIN testi), `.github/workflows/ci.yml` canlı `mysql:8.0` CI işi, **368/368 test**, PHPStan Seviye 5 (0 hata) ve tüm Aşama 3 belgelerinin (`test-raporu.md`, `guvenlik.md`, `tasarim.md`, `izlenebilirlik.md`, `ai-gunlugu.md`, `README.md`) tamamlanması. | **Mustafa Güreşir** | `tests/Unit/PdoMySqlRepositoriesTest.php`, `.github/workflows/ci.yml`, `docs/test-raporu.md`, `docs/guvenlik.md`, `.env.example` |
+| **13–14. Hafta (Aşama 3 Final)** | `PdoMySqlRepositoriesTest` (10 PDO/Transaction/JOIN/Calendar testi), `.github/workflows/ci.yml` canlı `mysql:8.0` CI işi, **380/380 test**, PHPStan Seviye 5 (0 hata) ve tüm Aşama 3 belgelerinin (`test-raporu.md`, `guvenlik.md`, `tasarim.md`, `izlenebilirlik.md`, `ai-gunlugu.md`, `README.md`) tamamlanması. | **Mustafa Güreşir** | `tests/Unit/PdoMySqlRepositoriesTest.php`, `.github/workflows/ci.yml`, `docs/test-raporu.md`, `docs/guvenlik.md`, `.env.example` |
 
 ---
 
@@ -81,14 +81,14 @@ Yapay zekâdan alınan desteklerde Mustafa Güreşir tarafından eleştirel dene
    Yapay zekâ, login ve logout yönlendirmelerinde doğrudan `header('Location: /login')` kodunu önermiştir. XAMPP altında `localhost/yemek-kurye-sistemi/` klasöründe bu kod tarayıcıyı `localhost/login`'e yönlendirerek 404 hatası vermiştir. `Request::detectBasePath()` çözümü tasarlanarak dinamik alt dizin yönlendirmesi sağlanmıştır (`docs/ai-gunlugu.md` Vaka 2).
 
 3. **IDOR ve Yetkisiz Erişim Güvenlik Açığı:**  
-   Yapay zekâ `OrderController::show` metodunda yalnızca `isset($_SESSION['user_id'])` kontrolü yapmış; farklı bir müşterinin URL'deki `id` parametresini değiştirerek başka siparişleri görebileceği (IDOR açığı) tespit edilerek `OrderService::assertSessionUserCanAccessOrder()` ve `AuthService::assertCanAccessOrder()` sahiplik denetimleri zorunlu kılınmıştır (`docs/ai-gunlugu.md` Vaka 3).
+   Yapay zekâ `OrderController::show` metodunda yalnızca `isset($_SESSION['user_id'])` kontrolü yapmış; farklı bir müşterinin URL'deki `id` parametresini değiştirerek başka siparişleri görebileceği (IDOR açığı) tespit edilerek `OrderService::assertSessionUserCanAccessOrder()` ve `AuthService::assertCanAccessOrder()` sahiplik denetimleri zorunlu kılınmıştır (`docs/ai-gunlugu.md` Bölüm 1 & 3).
 
 ---
 
 ## 5. Test Sayısı, PHPStan Sonucu, Sınır Durumları ve İzlenebilirlik
 
-* **Toplam Otomatik Test Sayısı (368 Test — %100 Yeşil):**
-  * **PHPUnit 11.5.58 (`vendor/bin/phpunit`):** **62 adet birim/entegrasyon testi (303 assertion)** — 9 test sınıfı (`OrderStateMachineTest`, `CourierAssignmentStrategyTest`, `SecurityAndAuthTest`, `JsonStorageFlockTest`, `OrderControllerTest`, `JsonOrderRepositoryTest`, `SecurityAndRepositoriesTest`, `PlatformFeaturesTest` ve Aşama 3 `PdoMySqlRepositoriesTest`).
+* **Toplam Otomatik Test Sayısı (380 Test — %100 Yeşil):**
+  * **PHPUnit 11.5.58 (`vendor/bin/phpunit`):** **74 adet birim/entegrasyon testi (331 assertion)** — 9 test sınıfı (`OrderStateMachineTest`, `CourierAssignmentStrategyTest`, `SecurityAndAuthTest`, `JsonStorageFlockTest`, `OrderControllerTest`, `JsonOrderRepositoryTest`, `SecurityAndRepositoriesTest`, `PlatformFeaturesTest` ve Aşama 3 `PdoMySqlRepositoriesTest`).
   * **Bağımsız PHP Test Koşucuları:** **32 adet** (`tests/run_tests.php`: 20 + `tests/test_architectural_flows.php`: 12).
   * **Python Mimari & Şartname Testleri:** **59 adet** (`test_architectural_flows.py`: 31 + `run_all_cmd_tests.py`: 20 + `verify_system.py`: 8).
   * **Node.js Arayüz, Scrollytelling, RBAC, Derin Denetim & Platform & SQL Testleri:** **215 adet** (7 test dosyası).
@@ -135,7 +135,7 @@ Yapay zekâdan alınan desteklerde Mustafa Güreşir tarafından eleştirel dene
 
 Proje **Mustafa Güreşir** (`https://github.com/mustafaguresir/Cravelo`) tarafından bireysel olarak geliştirilmiş ve savunulmaktadır:
 * **Mimari & Arka Plan:** Tek giriş noktalı Front Controller (`public/index.php`), dinamik Router (`src/Core/*`), PRG + CSRF akışı, Controller sınıfları (`AuthController`, `OrderController`, `HomeController`, `ApiController`), `OrderService` iş katmanı, `InvalidOrderTransitionException` / `NoAvailableCourierException`, `bin/seed.php` tohumlayıcı, `JsonStorageHelper` (`flock` + `.tmp` atomik takas), State Pattern & Haversine/Strategy kurye atama motoru, Repository arayüzleri ve `Json*` / `InMemory*` depoları.
-* **Kalite, Arayüz & Dokümantasyon:** 62 PHPUnit 11 testi (303 assertion), PHPStan Seviye 5 (0 hata), 306 ek Python/Node/PHP otomasyon testi (toplam 368/368), gerçek `fetch()` AJAX kısmi yenileme (`craveloApiFetch`), modüler `public/js/features/*.js` özellik katmanı (KDS CRUD, kurye vardiya/GPS, yönetici analitik/kurye atama, çift yönlü sohbet, gerçek yorumlar), `docs/srs.md`, `docs/tasarim.md`, `docs/izlenebilirlik.md`, `docs/test-raporu.md`, `docs/guvenlik.md`, `docs/ai-gunlugu.md`, `docs/surec-raporu.md` ve `Cravelo_Asama2_Sunum.pptx`.
+* **Kalite, Arayüz & Dokümantasyon:** 74 PHPUnit 11 testi (331 assertion), PHPStan Seviye 5 (0 hata), 306 ek Python/Node/PHP otomasyon testi (toplam 380/380), gerçek `fetch()` AJAX kısmi yenileme (`craveloApiFetch`), modüler `public/js/features/*.js` özellik katmanı (KDS CRUD, kurye vardiya/GPS, yönetici analitik/kurye atama, çift yönlü sohbet, gerçek yorumlar), `docs/srs.md`, `docs/tasarim.md`, `docs/izlenebilirlik.md`, `docs/test-raporu.md`, `docs/guvenlik.md`, `docs/ai-gunlugu.md`, `docs/surec-raporu.md` ve `Cravelo_Asama2_Sunum.pptx`.
 * **Git İş Akışı:** Geliştirmeler `main` dalı korunarak özellik dalları (`feat/*`, `fix/*`, `docs/*`) ve `.github/workflows/ci.yml` (`verify` + canlı `mysql:8.0` `mysql-integration`) otomasyonuyla yönetilir.
 
 ---

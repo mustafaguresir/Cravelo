@@ -1,6 +1,7 @@
 @echo off
+cd /d "%~dp0"
 setlocal enabledelayedexpansion
-title Cravelo Asama 3 - Canli Test Ekrani (368 Test & PHPStan)
+title Cravelo Asama 3 - Canli Test Ekrani (380 Test & PHPStan)
 color 0A
 set "FAILED=0"
 
@@ -79,7 +80,7 @@ echo.
 echo ---------------------------------------------------------------------------
 echo.
 
-echo [*] PHPUnit (62 Test — PDO/MySQL + InMemory + JSON), PHPStan (Seviye 5) ve Cekirdek PHP Testleri (32 Test)...
+echo [*] PHPUnit (74 Test — PDO/MySQL + InMemory + JSON), PHPStan (Seviye 5) ve Cekirdek PHP Testleri (32 Test)...
 set "PHP_BIN="
 if exist "%~dp0php\php.exe" (
     set "PHP_BIN=%~dp0php\php.exe"
@@ -109,10 +110,17 @@ if defined PHP_BIN (
         )
         if errorlevel 1 set "FAILED=1"
     )
-    "!PHP_BIN!" tests\run_tests.php
-    if errorlevel 1 set "FAILED=1"
-    "!PHP_BIN!" tests\test_architectural_flows.php
-    if errorlevel 1 set "FAILED=1"
+    if exist "%~dp0php\ext" (
+        "!PHP_BIN!" -d extension_dir="%~dp0php\ext" -d extension=mbstring -d extension=pdo_mysql -d extension=pdo_sqlite tests\run_tests.php
+        if errorlevel 1 set "FAILED=1"
+        "!PHP_BIN!" -d extension_dir="%~dp0php\ext" -d extension=mbstring -d extension=pdo_mysql -d extension=pdo_sqlite tests\test_architectural_flows.php
+        if errorlevel 1 set "FAILED=1"
+    ) else (
+        "!PHP_BIN!" tests\run_tests.php
+        if errorlevel 1 set "FAILED=1"
+        "!PHP_BIN!" tests\test_architectural_flows.php
+        if errorlevel 1 set "FAILED=1"
+    )
 ) else (
     echo [HATA] PHP 8.2+ calistirici bulunamadi!
     set "FAILED=1"
@@ -121,7 +129,7 @@ if defined PHP_BIN (
 echo.
 echo ===========================================================================
 if "!FAILED!"=="0" (
-    echo   TUM 368 TEST VE PHPSTAN SEVIYE 5 %100 BASARILI!
+    echo   TUM 380 TEST VE PHPSTAN SEVIYE 5 %%100 BASARILI!
 ) else (
     color 0C
     echo   [HATA] BAZI TESTLER BASARISIZ OLDU! Yukaridaki ciktiyi inceleyiniz.

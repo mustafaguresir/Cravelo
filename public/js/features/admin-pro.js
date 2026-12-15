@@ -49,7 +49,7 @@
                 const amt = Number(o.grossTotal ?? o.total ?? 0);
                 totalRev += amt;
                 if (!byRest[o.rId]) {
-                    byRest[o.rId] = { restaurant_id: o.rId, name: o.rName || ('Restoran #' + o.rId), is_active: true, orders: 0, revenue: 0 };
+                    byRest[o.rId] = { restaurant_id: o.rId, name: o.restaurant || o.rName || ('Restoran #' + o.rId), is_active: true, orders: 0, revenue: 0 };
                 }
                 byRest[o.rId].orders++;
                 byRest[o.rId].revenue += amt;
@@ -164,14 +164,16 @@
                 if (nextStatus) {
                     actionsHtml += '<button type="button" class="btn btn-sm btn-outline" style="margin-right:6px;border-radius:999px;font-size:11.5px;" onclick="adminAdvanceOrderStatus(' + oid + ', \'' + nextStatus + '\')"><i class="fa-solid fa-forward"></i> İlerlet</button>';
                 }
-                actionsHtml += '<button type="button" class="btn btn-sm btn-outline-danger" style="border-radius:999px;font-size:11.5px;" onclick="adminCancelOrder(' + oid + ')"><i class="fa-solid fa-ban"></i> İptal</button>';
+                if (o.status === 'alindi') {
+                    actionsHtml += '<button type="button" class="btn btn-sm btn-outline-danger" style="border-radius:999px;font-size:11.5px;" onclick="adminCancelOrder(' + oid + ')"><i class="fa-solid fa-ban"></i> İptal</button>';
+                }
             } else {
                 actionsHtml = '<span style="font-size:11.5px;color:var(--text-3);font-weight:700;">Tamamlandı</span>';
             }
 
             return '<tr>' +
                 '<td><strong>#ORD-' + oid + '</strong><div style="font-size:11px;color:var(--text-3);">' + safeEscape(o.createdAt || '') + '</div></td>' +
-                '<td><div style="font-weight:800;color:var(--text);">' + safeEscape(o.customerName || 'Müşteri') + '</div><div style="font-size:11.5px;color:var(--text-3);">' + safeEscape(o.rName || ('Restoran #' + o.rId)) + '</div></td>' +
+                '<td><div style="font-weight:800;color:var(--text);">' + safeEscape(o.customerName || 'Müşteri') + '</div><div style="font-size:11.5px;color:var(--text-3);">' + safeEscape(o.restaurant || o.rName || ('Restoran #' + o.rId)) + '</div></td>' +
                 '<td>' + (isTakeaway ? '<span class="status-pill warning">🚶 Gel-Al</span>' : '<span class="status-pill info">🛵 Kurye</span>') + '</td>' +
                 '<td><strong style="color:var(--primary);">' + Number(o.total || 0).toFixed(2) + ' ₺</strong></td>' +
                 '<td><span class="badge ' + meta.badge + '">' + safeEscape(meta.label) + '</span></td>' +
@@ -244,7 +246,10 @@
                 method: 'POST',
                 body: JSON.stringify({ order_id: orderId, courier_id: cid })
             });
-            if (!res || !res.ok) return false;
+            if (!res || !res.ok) {
+                renderAdminOrdersTable();
+                return false;
+            }
             if (typeof global.craveloRefreshMyOrders === 'function') await global.craveloRefreshMyOrders();
             if (typeof global.refreshServerCatalog === 'function') await global.refreshServerCatalog();
         } else if (typeof global.GustoState !== 'undefined') {
@@ -272,9 +277,16 @@
             });
             if (!res || !res.ok) return false;
             if (typeof global.craveloRefreshMyOrders === 'function') await global.craveloRefreshMyOrders();
+            if (typeof global.refreshServerCatalog === 'function') await global.refreshServerCatalog();
         } else {
             const target = collectAllPlatformOrders().find(function (o) { return Number(o.serverOrderId || o.id) === Number(orderId); });
-            if (target) target.status = 'iptal';
+            if (!target || target.status !== 'alindi') {
+                if (typeof global.showToast === 'function') {
+                    global.showToast('🚫', 'Yalnızca henüz hazırlanmaya başlamamış (Alındı) siparişler iptal edilebilir.', 'error');
+                }
+                return false;
+            }
+            target.status = 'iptal';
         }
         refreshAdminCommandCenter(false);
         if (typeof global.showToast === 'function') {
@@ -291,6 +303,7 @@
             });
             if (!res || !res.ok) return false;
             if (typeof global.craveloRefreshMyOrders === 'function') await global.craveloRefreshMyOrders();
+            if (typeof global.refreshServerCatalog === 'function') await global.refreshServerCatalog();
         } else {
             const target = collectAllPlatformOrders().find(function (o) { return Number(o.serverOrderId || o.id) === Number(orderId); });
             if (target) target.status = targetStatus;
@@ -332,7 +345,7 @@
             rows.push([
                 '#ORD-' + (o.serverOrderId || o.id),
                 o.customerName || 'Müşteri',
-                o.rName || ('Restoran #' + o.rId),
+                o.restaurant || o.rName || ('Restoran #' + o.rId),
                 o.deliveryMode === 'takeaway' ? 'Gel-Al' : 'Kurye',
                 o.status || '',
                 o.courier || '-',

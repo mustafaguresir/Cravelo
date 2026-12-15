@@ -1,6 +1,6 @@
 # Cravelo — Aşama 3 İzlenebilirlik Matrisi (Traceability Matrix)
 
-Bu belge, Yazılım Gereksinim Şartnamesi (`docs/srs.md`) içerisinde tanımlanan Kullanıcı Hikâyeleri (User Stories - US), Fonksiyonel Gereksinimler (FR) ve Fonksiyonel Olmayan Gereksinimler (NFR) ile **Aşama 3** kapsamında çalışan **62 adet PHPUnit 11 birim/entegrasyon testi (303 assertion)** dâhil toplam **368 otomatik testin** birebir eşleştirmesini ve mutasyon testi laboratuvar kanıtlarını içerir. (**Geliştirici:** Mustafa Güreşir)
+Bu belge, Yazılım Gereksinim Şartnamesi (`docs/srs.md`) içerisinde tanımlanan Kullanıcı Hikâyeleri (User Stories - US), Fonksiyonel Gereksinimler (FR) ve Fonksiyonel Olmayan Gereksinimler (NFR) ile **Aşama 3** kapsamında çalışan **74 adet PHPUnit 11 birim/entegrasyon testi (331 assertion)** dâhil toplam **380 otomatik testin** birebir eşleştirmesini ve mutasyon testi laboratuvar kanıtlarını içerir. (**Geliştirici:** Mustafa Güreşir)
 
 ---
 
@@ -36,7 +36,7 @@ Aşağıdaki tablo, `docs/srs.md` belgesindeki FR-01 ila FR-16 numaralandırmas�
 | **FR-11** | **US-03 / US-04** | **Eşzamanlı Kurye Seçimi & Koşullu Durum Koruması:** Çift atanmayı önleyen SQL koşullu `UPDATE ... WHERE status = :expected`, atomik iş yükü artırımı ve dosya kilidi denetlenir. | `PdoMySqlRepositoriesTest::testConditionalStatusUpdateAndDailyReportSqlAggregation`<br>`JsonStorageFlockTest::testFlockExclusiveLockRejectsConcurrentNonBlockingLock`<br>`CourierAssignmentStrategyTest::testWorkloadIncrement` | Concurrency Guard | ✅ GEÇTİ |
 | **FR-12** | **US-01** | **Sayfa Yenilemesiz Canlı Takip & AJAX:** Müşteri takip paneli F5 yapılmaksızın tek giriş noktası (`/api/order-status`, `/api/kds-orders`, `/api/courier-tasks`) üzerinden `fetch()` ile senkronize olur; beklenmeyen HTTP hatasında uyarı gösterir. | `public/js/app.js` (`craveloApiFetch`)<br>`public/js/state.js`<br>`verify_system.py::test_proof_3` | **Canlı Senkronizasyon (Sunum Kanıtı 3)** | ✅ GEÇTİ |
 | **FR-13** | **US-02** | **Restoran Günlük Satış Raporu:** Restoran mutfak panelinde o gün teslim edilen siparişlerin adedi ve toplam cirosu SQL `SUM`/`COUNT` veya JSON agregasyonuyla hesaplanır. | `/api?action=daily_report`<br>`PdoMySqlRepositoriesTest::testConditionalStatusUpdateAndDailyReportSqlAggregation`<br>`OrderControllerTest::testDailySummaryCalculation`<br>`JsonOrderRepositoryTest::testDailyReportFiltersByRestaurantAndDate` | Raporlama & Agregasyon | ✅ GEÇTİ |
-| **FR-14** | **US-02** | **Restoran ve Ürün Sayısı Kotası:** Sistem en az 3 restoran ve en az 10 ürün barındırmalıdır (Projemizde 7 restoran ve `bin/seed.php` ile 24 / SPA ile 27 ürün aktiftir). | `verify_system.py::test_proof_5` | Kota Denetimi | ✅ GEÇTİ |
+| **FR-14** | **US-02** | **Restoran ve Ürün Sayısı Kotası:** Sistem en az 3 restoran ve en az 10 ürün barındırmalıdır (Projemizde 7 restoran ve 27 menü ürünü hem `database/seed.sql`, `bin/seed_db.php` hem de `bin/seed.php` ile 1:1 aktiftir). | `verify_system.py::test_proof_5` | Kota Denetimi | ✅ GEÇTİ |
 | **FR-15** | **US-04** | **Parola Güvenliği (password_hash & verify):** Parolalar Bcrypt ile tuzlanarak hash'lenir; asla düz metin saklanmaz. Tek korumalı yönetici (`admin_mustafa` — Mustafa Güreşir) tohumlanmıştır. | `SecurityAndAuthTest::testUserPasswordHashingAndVerification`<br>`SecurityAndAuthTest::testCannotRegisterAdminUser`<br>`SecurityAndAuthTest::testNonCustomerRegistrationThrowsException` | Güvenlik / Rol Kilidi | ✅ GEÇTİ |
 | **FR-16** | **US-04** | **Girdi Sınır Denetimi (Boundary Values):** 3 karakterden kısa kullanıcı adı ve 6 karakterden kısa parola girişleri bağımsız testlerle reddedilir; geçerliler onaylanır. | `SecurityAndAuthTest::testUsernameShorterThanThreeCharsThrowsException`<br>`SecurityAndAuthTest::testUsernameWithThreeCharsIsAccepted`<br>`SecurityAndAuthTest::testPasswordShorterThanSixCharsThrowsException`<br>`SecurityAndAuthTest::testPasswordWithSixCharsIsAccepted` | **Ayrık Sınır Değer Testleri** | ✅ GEÇTİ |
 | **NFR-01** | **US-04** | **IDOR Yetkisiz Erişim Engeli:** Müşteri A, başka bir müşterinin sipariş numarasını manipüle ederek detaylarına erişemez (`403 Forbidden`). | `SecurityAndAuthTest::testIdorProtectionPreventsUnauthorizedOrderAccess` | Güvenlik / IDOR | ✅ GEÇTİ |
@@ -235,14 +235,14 @@ OK (1 test, 2 assertions)
 
 ## 🚀 6. Hızlı Doğrulama Komutları
 
-Sistemdeki **368 otomatik test** ve **PHPStan Seviye 5 statik analizi** tek komutla veya toplu betikle doğrulanabilir:
+Sistemdeki **380 otomatik test** ve **PHPStan Seviye 5 statik analizi** tek komutla veya toplu betikle doğrulanabilir:
 
 ```bash
 # 1. MySQL Migration & Tohumlama (.env DB_DRIVER=mysql ayarlıyken):
 php bin/migrate.php
 php bin/seed_db.php --fresh
 
-# 2. PHPUnit 11 Birim & PDO Entegrasyon Testleri (62 Test, 303 Assertion):
+# 2. PHPUnit 11 Birim & PDO Entegrasyon Testleri (74 Test, 331 Assertion):
 vendor/bin/phpunit --testdox
 
 # 3. PHPStan Statik Analiz (Seviye 5 — 0 Hata):

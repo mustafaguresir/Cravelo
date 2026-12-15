@@ -46,6 +46,9 @@ final class JsonUserRepository implements UserRepositoryInterface
             $maxId = 0;
             $foundIndex = -1;
 
+            $cleanUsername = trim($user->username);
+            $cleanEmail = ($user->email !== null && trim($user->email) !== '') ? trim($user->email) : '';
+
             foreach ($records as $index => $row) {
                 $id = (int)$row['id'];
                 if ($id > $maxId) {
@@ -53,8 +56,17 @@ final class JsonUserRepository implements UserRepositoryInterface
                 }
                 if ($user->id > 0 && $id === $user->id) {
                     $foundIndex = $index;
+                    continue;
                 }
-                if ($user->id <= 0 && strcasecmp((string)($row['username'] ?? ''), $user->username) === 0) {
+                $rowUsername = trim((string)($row['username'] ?? ''));
+                $rowEmail = trim((string)($row['email'] ?? ''));
+                if ($rowUsername !== '' && strcasecmp($rowUsername, $cleanUsername) === 0) {
+                    throw new \InvalidArgumentException('Bu kullanıcı adı zaten kullanımda.');
+                }
+                if ($cleanEmail !== '' && ($rowEmail !== '' && strcasecmp($rowEmail, $cleanEmail) === 0 || ($rowUsername !== '' && strcasecmp($rowUsername, $cleanEmail) === 0))) {
+                    throw new \InvalidArgumentException('Bu e-posta adresi zaten başka bir hesap tarafından kullanılıyor.');
+                }
+                if ($rowEmail !== '' && strcasecmp($rowEmail, $cleanUsername) === 0) {
                     throw new \InvalidArgumentException('Bu kullanıcı adı zaten kullanımda.');
                 }
             }

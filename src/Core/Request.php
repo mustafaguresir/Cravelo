@@ -117,7 +117,7 @@ final class Request
     public function isJson(): bool
     {
         $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
-        return str_contains($contentType, 'application/json');
+        return str_contains(strtolower($contentType), 'application/json');
     }
 
     public function header(string $name, ?string $default = null): ?string

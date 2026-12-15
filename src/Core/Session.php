@@ -30,6 +30,7 @@ final class Session
         if (!headers_sent() && session_status() === PHP_SESSION_ACTIVE) {
             @session_regenerate_id(true);
         }
+        unset($_SESSION['__csrf_token']);
     }
 
     public static function set(string $key, mixed $value): void

@@ -6,6 +6,11 @@ declare(strict_types=1);
  * Kullanım: php bin/seed.php
  */
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit("Bu betik yalnızca CLI üzerinden çalıştırılabilir.\n");
+}
+
 require_once __DIR__ . '/../src/Storage/JsonStorageHelper.php';
 require_once __DIR__ . '/../src/Enum/UserRole.php';
 require_once __DIR__ . '/../src/Enum/OrderStatus.php';

@@ -333,7 +333,8 @@ function getEffectiveItemPrice(item) {
     if (typeof FLASH_DEALS !== 'undefined' && Array.isArray(FLASH_DEALS)) {
         const deal = FLASH_DEALS.find(d => d.id === item.id && (!d.rId || !item.rId || d.rId === item.rId));
         if (deal && typeof deal.newPrice === 'number') {
-            return deal.newPrice;
+            const basePrice = Number(item.price || 0);
+            return basePrice > 0 ? Math.min(basePrice, deal.newPrice) : deal.newPrice;
         }
     }
     return Number(item.price || 0);
@@ -398,11 +399,13 @@ function buildRestaurantCardHTML(r, state) {
         ? `<i class="fa-solid fa-person-walking"></i> ${distKm.toFixed(1)} km • Gel-Al 0 ₺`
         : `<i class="fa-solid fa-motorcycle"></i> ${distKm.toFixed(1)} km • ${delFee} ₺ Teslimat`;
 
+    const safeCover = (typeof r.cover === 'string' && /^(https?:\/\/|\/?img\/)/i.test(r.cover.trim())) ? escapeHtml(r.cover.trim()) : '';
+
     return `
         <div class="rest-card" onclick="selectRestaurant(${r.id})">
             <div class="rest-cover-wrap">
-                <img class="rest-cover" src="${r.cover}" alt="${r.name}" loading="lazy">
-                ${r.promo ? `<div class="rest-promo"><i class="fa-solid fa-bolt"></i> ${r.promo}</div>` : ''}
+                <img class="rest-cover" src="${safeCover}" alt="${escapeHtml(r.name)}" loading="lazy">
+                ${r.promo ? `<div class="rest-promo"><i class="fa-solid fa-bolt"></i> ${escapeHtml(r.promo)}</div>` : ''}
                 <button type="button" class="rest-fav-btn ${isFav ? 'active' : ''}" onclick="event.stopPropagation();toggleRestFav(this, ${r.id})" title="${isFav ? 'Favorilerden Çıkar' : 'Favorilere Ekle'}">
                     <i class="fa-${isFav ? 'solid' : 'regular'} fa-heart"></i>
                 </button>
@@ -410,15 +413,15 @@ function buildRestaurantCardHTML(r, state) {
             </div>
             <div class="rest-body">
                 <div class="rest-header-row">
-                    <div class="rest-name">${r.emoji} ${r.name}</div>
-                    <div class="rest-rating"><i class="fa-solid fa-star"></i> ${r.rating}</div>
+                    <div class="rest-name">${escapeHtml(r.emoji)} ${escapeHtml(r.name)}</div>
+                    <div class="rest-rating"><i class="fa-solid fa-star"></i> ${escapeHtml(r.rating)}</div>
                 </div>
                 <div class="rest-meta">
-                    <span class="rest-cuisine">${r.cat}</span>
+                    <span class="rest-cuisine">${escapeHtml(r.cat)}</span>
                     <span class="rest-dot">•</span>
-                    <span class="rest-time"><i class="fa-regular fa-clock" style="color:var(--primary);"></i> ${r.time} dk</span>
+                    <span class="rest-time"><i class="fa-regular fa-clock" style="color:var(--primary);"></i> ${escapeHtml(r.time)} dk</span>
                     <span class="rest-dot">•</span>
-                    <span class="rest-loc rest-loc-pill"><i class="fa-solid fa-location-dot" style="color:var(--primary);margin-right:3px;"></i>${locLabel}</span>
+                    <span class="rest-loc rest-loc-pill"><i class="fa-solid fa-location-dot" style="color:var(--primary);margin-right:3px;"></i>${escapeHtml(locLabel)}</span>
                 </div>
             </div>
         </div>
@@ -441,7 +444,10 @@ function renderRestaurantGrid(categoryFilter) {
     }
 
     const badge = document.getElementById('rest-count-badge');
-    if (badge) badge.innerText = `${list.length} Restoran açık`;
+    if (badge) {
+        const openCount = list.filter(r => r.isActive !== false).length;
+        badge.innerText = `${openCount} Restoran açık`;
+    }
 
     const grid = document.getElementById('rest-grid');
     if (!grid) return;
@@ -542,12 +548,13 @@ function selectRestaurant(id) {
         const isAvail = item.available !== false;
         const effectivePrice = getEffectiveItemPrice(item);
         const hasFlashDeal = effectivePrice < item.price;
+        const safeImg = (typeof item.img === 'string' && /^(https?:\/\/|\/?img\/)/i.test(item.img.trim())) ? escapeHtml(item.img.trim()) : '';
         return `
             <div class="food-card ${!isAvail ? 'is-soldout' : ''}" onclick="${isAvail ? `openCustomizer(${item.id})` : ''}">
                 <div class="food-img-wrap">
-                    <img class="food-img" src="${item.img}" alt="${item.name}" loading="lazy" style="${!isAvail ? 'filter:grayscale(0.75);opacity:0.65;' : ''}">
+                    <img class="food-img" src="${safeImg}" alt="${escapeHtml(item.name)}" loading="lazy" style="${!isAvail ? 'filter:grayscale(0.75);opacity:0.65;' : ''}">
                     <div class="food-badge-wrap">
-                        <span class="food-tag">${hasFlashDeal ? '⚡ Flaş İndirim' : item.tag}</span>
+                        <span class="food-tag">${hasFlashDeal ? '⚡ Flaş İndirim' : escapeHtml(item.tag)}</span>
                         <button type="button" class="food-heart ${isFav ? 'active' : ''}" style="${isFav ? 'background:var(--primary);color:#fff;' : ''}" onclick="event.stopPropagation();toggleHeart(this, ${item.id})" title="Favori">
                             <i class="fa-${isFav ? 'solid' : 'regular'} fa-heart"></i>
                         </button>
@@ -555,8 +562,8 @@ function selectRestaurant(id) {
                     ${!isAvail ? '<div style="position:absolute;inset:0;background:rgba(15,23,42,0.68);backdrop-filter:blur(4px);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;letter-spacing:1.2px;"><span style="background:rgba(239,68,68,0.9);padding:6px 16px;border-radius:999px;">TÜKENDİ</span></div>' : ''}
                 </div>
                 <div class="food-body">
-                    <div class="food-name">${item.name}</div>
-                    <div class="food-desc">${item.desc}</div>
+                    <div class="food-name">${escapeHtml(item.name)}</div>
+                    <div class="food-desc">${escapeHtml(item.desc)}</div>
                     <div class="food-footer">
                         <div class="food-price">
                             ${effectivePrice.toFixed(2)} ₺
@@ -765,6 +772,11 @@ function openCustomizer(itemId) {
     customizingItemId = itemId || 6;
     const item = GustoState.get().menuItems.find(m => m.id === customizingItemId);
     if (!item) return;
+    const itemRest = (GustoState.get().restaurants || []).find(r => r.id === item.rId);
+    if (itemRest && itemRest.isActive === false) {
+        showToast('🚪', `"${itemRest.name}" şu anda kapalı olduğu için sipariş alınmıyor.`, 'warn');
+        return;
+    }
     if (item.available === false) {
         showToast('⚠️', 'Bu lezzet restoranda şu anda tükendi!', 'warn');
         return;
@@ -920,6 +932,12 @@ function addCustomizedItemToCart() {
     }
     const item = state.menuItems.find(m => m.id === customizingItemId);
     if (!item) return;
+    const itemRest = (state.restaurants || []).find(r => r.id === item.rId);
+    if (itemRest && itemRest.isActive === false) {
+        showToast('🚪', `"${itemRest.name}" şu anda kapalı olduğu için sepete eklenemez.`, 'warn');
+        closeCustomizer();
+        return;
+    }
     if (item.available === false) {
         showToast('⚠️', 'Bu lezzet restoranda şu anda tükendi!', 'warn');
         closeCustomizer();
@@ -1573,13 +1591,19 @@ async function confirmCheckoutAndPlaceOrder() {
             bestCourier = {
                 id: Number(srvC.id),
                 name: matchedC ? matchedC.name : (srvC.name || 'Kurye'),
+                x: matchedC ? matchedC.x : 14,
+                y: matchedC ? matchedC.y : 10,
+                lat: matchedC ? matchedC.lat : 40.9910,
+                lon: matchedC ? matchedC.lon : 29.0250,
                 score: typeof srvC.score === 'number' ? srvC.score : 0,
                 distKm: typeof srvC.distance_km === 'number' ? srvC.distance_km : 0
             };
+        } else if (isLiveAuthServer && serverResponse && serverResponse.ok) {
+            bestCourier = { id: null, name: 'Kurye Bekleniyor', score: 0, distKm: 0 };
         } else {
             bestCourier = GustoState.findBestCourier(r.x, r.y, r.lat, r.lon);
         }
-        const cObj = state.couriers.find(c => c.id === bestCourier.id);
+        const cObj = bestCourier.id ? state.couriers.find(c => c.id === bestCourier.id) : null;
         if (cObj) {
             cObj.active++;
             cObj.tips += selectedTip;
@@ -1628,7 +1652,7 @@ async function confirmCheckoutAndPlaceOrder() {
         customerName: state.currentUser?.fullName || 'Ahmet Yılmaz',
         rId: restObj.id || 1,
         courier: courierTitle,
-        courierId: isTakeaway ? null : (bestCourier.id || 1),
+        courierId: isTakeaway ? null : (bestCourier.id || null),
         courierScore: bestCourier.score || 0,
         courierDistKm: bestCourier.distKm || 0,
         items: state.cart.map(c => ({ itemId: c.itemId || null, name: c.name || 'Menü Lezzeti', qty: c.qty || 1, price: c.price || 150, options: c.options || '' })),
@@ -1696,7 +1720,7 @@ async function confirmCheckoutAndPlaceOrder() {
     updateCartUI();
     updateOrderTrackerUI();
 
-    if (!isTakeaway) {
+    if (!isTakeaway && bestCourier && bestCourier.id) {
         GustoMap.startCourierAnimation(bestCourier, r, state.customerLocation);
     }
 
@@ -2008,17 +2032,31 @@ let currentRatingOrderId = null;
 function openRatingModal(orderId = null) {
     const state = GustoState.get();
     const targetOrder = orderId
-        ? (state.orderHistory || []).find(o => o && o.id === orderId)
+        ? (state.orderHistory || []).find(o => o && (Number(o.id) === Number(orderId) || Number(o.serverOrderId) === Number(orderId)))
         : (state.orderHistory || []).find(o => o && o.status === 'teslim_edildi' && !o.isRated)
-            || (state.orderHistory || [])[0]
             || null;
 
-    if (targetOrder && targetOrder.isRated) {
+    if (!targetOrder) {
+        showToast('ℹ️', 'Değerlendirilecek teslim edilmiş sipariş bulunamadı.');
+        return;
+    }
+    if (targetOrder.status !== 'teslim_edildi') {
+        showToast('ℹ️', 'Yalnızca teslim edilmiş siparişler değerlendirilebilir.');
+        return;
+    }
+    if (targetOrder.isRated) {
         showToast('ℹ️', 'Bu siparişi zaten değerlendirdiniz.');
         return;
     }
 
     currentRatingOrderId = targetOrder ? targetOrder.id : null;
+    if (typeof window !== 'undefined') {
+        window.currentRatingOrderId = currentRatingOrderId;
+    }
+    const ratingOverlayEl = document.getElementById('rating-overlay');
+    if (ratingOverlayEl) {
+        ratingOverlayEl.dataset.orderId = currentRatingOrderId ? String(currentRatingOrderId) : '';
+    }
     ['taste', 'speed', 'service'].forEach(t => setStars(t, 5));
 
     const speedRowLabel = document.querySelector('#speed-stars')?.parentElement?.querySelector('.rating-cat-label');
@@ -2087,10 +2125,26 @@ function submitRatingAndReward() {
     showToast('🌟', 'Değerlendirmeniz iletildi! +25 Cravelo Puan cüzdanınıza eklendi.', 'success');
 }
 
-function topUpCraveloWallet(amountTl) {
+async function topUpCraveloWallet(amountTl) {
     if (typeof GustoState === 'undefined') return;
-    const points = amountTl * 10;
-    GustoState.addGustoPoints(points);
+    const numTl = Number(amountTl || 0);
+    if (!Number.isFinite(numTl) || numTl <= 0) return;
+
+    const st = GustoState.get();
+    if (isCraveloHttpServer() && typeof window !== 'undefined' && window.ACTIVE_SESSION && window.ACTIVE_SESSION.id) {
+        const res = await craveloApiFetch('/api?action=topup_wallet', {
+            method: 'POST',
+            body: JSON.stringify({ amount_tl: numTl })
+        });
+        if (!res || !res.ok) return;
+        if (res.data && typeof res.data.wallet_points === 'number') {
+            st.userPoints = res.data.wallet_points;
+            GustoState.persist();
+        }
+    } else {
+        GustoState.addGustoPoints(Math.round(numTl * 10));
+    }
+
     const currentPts = GustoState.get().userPoints;
     const ptsEl = document.getElementById('acc-points');
     if (ptsEl) ptsEl.innerText = `${currentPts} Cravelo Puan (${(currentPts / 10).toFixed(2)} ₺)`;
@@ -2100,7 +2154,7 @@ function topUpCraveloWallet(amountTl) {
     if (navRole && GustoState.get().currentRole === 'customer') {
         navRole.innerHTML = `<i class="fa-solid fa-coins"></i> ${currentPts} Puan`;
     }
-    showToast('💳', `+${amountTl} ₺ Cravelo Cüzdana yüklendi! Yeni bakiye: ${(currentPts / 10).toFixed(2)} ₺`, 'success');
+    showToast('💳', `+${numTl} ₺ Cravelo Cüzdana yüklendi! Yeni bakiye: ${(currentPts / 10).toFixed(2)} ₺`, 'success');
     if (typeof GustoAudio !== 'undefined' && GustoAudio.play) {
         GustoAudio.play('add');
     }
@@ -2264,7 +2318,9 @@ function appendChatMessage(sender, text) {
 // ==========================================
 function openReceiptModal(orderId) {
     const all = [...(GustoState.get().activeOrder ? [GustoState.get().activeOrder] : []), ...GustoState.get().orderHistory];
-    const order = orderId ? all.find(o => o.id === orderId) : (GustoState.get().activeOrder || all[0]);
+    const order = orderId
+        ? all.find(o => o && (Number(o.id) === Number(orderId) || Number(o.serverOrderId) === Number(orderId)))
+        : (GustoState.get().activeOrder || all[0]);
     if (!order) {
         showToast('ℹ️', 'Görüntülenecek sipariş bulunamadı.');
         return;
@@ -2827,7 +2883,10 @@ function renderAccountOrders() {
                 </div>
                 <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px dashed var(--border);padding-top:10px;gap:8px;">
                     <span style="font-size:16.5px;font-weight:900;color:var(--primary);">${totalText}</span>
-                    <div style="display:flex;gap:8px;">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        ${(o.status === 'teslim_edildi' && !o.isRated && !(typeof window !== 'undefined' && Array.isArray(window.CRAVELO_REVIEWS) && window.CRAVELO_REVIEWS.some(rv => Number(rv.order_id) === Number(o.serverOrderId || o.id))))
+                            ? `<button type="button" class="btn btn-sm btn-outline" onclick="openRatingModal(${orderId})" style="border-radius:999px;border-color:#F59E0B;color:#F59E0B;"><i class="fa-solid fa-star"></i> Değerlendir</button>`
+                            : ''}
                         <button type="button" class="btn btn-sm btn-outline" onclick="openReceiptModal(${orderId})" style="border-radius:999px;">
                             <i class="fa-solid fa-receipt"></i> Fişi Gör
                         </button>
@@ -2862,16 +2921,25 @@ function renderAccountOrders() {
 
 function reorderItems(orderId) {
     const state = GustoState.get();
+    if (state.currentRole && state.currentRole !== 'customer') {
+        showToast('ℹ️', 'Sipariş tekrarlama yalnızca müşteri görünümünde kullanılabilir.', 'warn');
+        return;
+    }
     if (state.activeOrder && !['teslim_edildi', 'iptal'].includes(state.activeOrder.status)) {
         showToast('⚠️', 'Hazırlanmakta olan aktif bir siparişiniz var! Yeni sipariş için mevcut siparişin tamamlanmasını bekleyin.', 'warn');
         return;
     }
 
     const all = [...(state.activeOrder ? [state.activeOrder] : []), ...state.orderHistory];
-    const order = all.find(o => o.id === orderId);
+    const order = all.find(o => o && (Number(o.id) === Number(orderId) || Number(o.serverOrderId) === Number(orderId)));
     if (!order) return;
 
     const targetRestId = order.rId || 1;
+    const targetRest = (state.restaurants || []).find(r => r.id === targetRestId);
+    if (targetRest && targetRest.isActive === false) {
+        showToast('🚪', `"${targetRest.name}" şu anda kapalı olduğu için bu sipariş tekrarlanamaz.`, 'warn');
+        return;
+    }
     const baseTs = Date.now();
     const availableToAdd = [];
     const skippedSoldOut = [];
@@ -2939,14 +3007,14 @@ function renderAccountFavs() {
         return `
             <div class="pop-card" style="margin-bottom:10px;" onclick="closeAccountModal();quickAddFlash(${item.id})">
                 <div class="pop-img-wrap">
-                    <img class="pop-img" src="${item.img}" alt="${escapeHtml(item.name)}" loading="lazy">
+                    <img class="pop-img" src="${escapeHtml((typeof item.img === 'string' && /^(https?:\/\/|\/?img\/)/i.test(item.img.trim())) ? item.img.trim() : '')}" alt="${escapeHtml(item.name)}" loading="lazy">
                     <div class="pop-tag"><i class="fa-solid fa-heart"></i> Favorim</div>
                 </div>
                 <div class="pop-info">
                     <div class="pop-name">${escapeHtml(item.name)}</div>
                     <div class="pop-rest">${rest ? escapeHtml(rest.emoji) + ' ' + escapeHtml(rest.name) : ''}</div>
                     <div class="pop-bottom">
-                        <span class="pop-price">${item.price.toFixed(2)} ₺</span>
+                        <span class="pop-price">${getEffectiveItemPrice(item).toFixed(2)} ₺</span>
                         <button type="button" class="pop-add-btn" onclick="event.stopPropagation();closeAccountModal();quickAddFlash(${item.id})">
                             <i class="fa-solid fa-plus"></i> Ekle
                         </button>
@@ -3377,9 +3445,11 @@ function changeVendorRestaurant() {
 }
 
 async function toggleMenuItemStock(itemId) {
-    const it = GustoState.get().menuItems.find(m => m.id === itemId);
+    const st = GustoState.get();
+    const it = st.menuItems.find(m => m.id === itemId);
     if (!it) return;
     const desiredAvailable = (it.available === false);
+    let resolvedAvailable = desiredAvailable;
 
     if (isCraveloHttpServer() && typeof window !== 'undefined' && window.ACTIVE_SESSION && window.ACTIVE_SESSION.id) {
         const res = await craveloApiFetch('/api?action=toggle_menu_item', {
@@ -3389,10 +3459,20 @@ async function toggleMenuItemStock(itemId) {
         if (!res || !res.ok) {
             return;
         }
+        if (res.data && typeof res.data.is_available === 'boolean') {
+            resolvedAvailable = res.data.is_available;
+        }
     }
 
-    const isOutOfStock = GustoState.toggleStock(itemId);
-    it.available = !isOutOfStock;
+    if (!Array.isArray(st.outOfStockItemIds)) st.outOfStockItemIds = [];
+    const idx = st.outOfStockItemIds.indexOf(itemId);
+    if (!resolvedAvailable) {
+        if (idx === -1) st.outOfStockItemIds.push(itemId);
+    } else if (idx !== -1) {
+        st.outOfStockItemIds.splice(idx, 1);
+    }
+    it.available = resolvedAvailable;
+    GustoState.persist();
     renderResPanel();
     showToast(it.available ? '✅' : '⛔', `"${it.name}" durumu "${it.available ? 'SATIŞTA' : 'TÜKENDİ'}" yapıldı.`, it.available ? 'success' : 'warn');
 }
@@ -3588,7 +3668,7 @@ function renderResPanel() {
                     <tr>
                         <td>
                             <div style="display:flex;align-items:center;gap:12px;">
-                                <img src="${item.img}" alt="${escapeHtml(item.name)}" style="width:44px;height:44px;border-radius:12px;object-fit:cover;flex-shrink:0;${!isAvail ? 'filter:grayscale(0.8);opacity:0.6;' : ''}">
+                                <img src="${escapeHtml((typeof item.img === 'string' && /^(https?:\/\/|\/?img\/)/i.test(item.img.trim())) ? item.img.trim() : '')}" alt="${escapeHtml(item.name)}" style="width:44px;height:44px;border-radius:12px;object-fit:cover;flex-shrink:0;${!isAvail ? 'filter:grayscale(0.8);opacity:0.6;' : ''}">
                                 <div>
                                     <strong style="color:var(--text);font-size:13.5px;">${escapeHtml(item.name)}</strong>
                                     <div style="font-size:11px;color:var(--text-3);">${escapeHtml(item.tag)}</div>
@@ -3612,7 +3692,7 @@ function renderResPanel() {
                 return `
                     <div class="menu-toggle-card" style="${!isAvail ? 'opacity:0.75;' : ''}">
                         <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px;">
-                            <img src="${item.img}" alt="${escapeHtml(item.name)}" style="width:56px;height:56px;border-radius:14px;object-fit:cover;flex-shrink:0;${!isAvail ? 'filter:grayscale(0.85);' : ''}">
+                            <img src="${escapeHtml((typeof item.img === 'string' && /^(https?:\/\/|\/?img\/)/i.test(item.img.trim())) ? item.img.trim() : '')}" alt="${escapeHtml(item.name)}" style="width:56px;height:56px;border-radius:14px;object-fit:cover;flex-shrink:0;${!isAvail ? 'filter:grayscale(0.85);' : ''}">
                             <div style="flex:1;min-width:0;">
                                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                                     <strong style="font-size:14.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.name)}</strong>
@@ -4026,12 +4106,14 @@ function renderAdminCouriers() {
     const scored = state.couriers.map(c => {
         const distKm = getRealDistanceKm(c, rObj);
         const sc = GustoState.calculateCourierScore(distKm, c.active);
-        return { courier: c, distKm, sc };
+        const isEligible = c.status !== 'mesgul' && c.status !== 'offline';
+        return { courier: c, distKm, sc, isEligible };
     });
-    const bestScore = Math.min(...scored.map(x => x.sc));
+    const eligibleScores = scored.filter(x => x.isEligible).map(x => x.sc);
+    const bestScore = eligibleScores.length > 0 ? Math.min(...eligibleScores) : Infinity;
 
-    b.innerHTML = scored.map(({ courier: c, distKm, sc }) => {
-        const isBest = Math.abs(sc - bestScore) < 0.001;
+    b.innerHTML = scored.map(({ courier: c, distKm, sc, isEligible }) => {
+        const isBest = isEligible && Math.abs(sc - bestScore) < 0.001;
         const maxLoad = 3;
         const loadPct = Math.min(100, Math.round((c.active / maxLoad) * 100));
         const loadColor = c.active === 0 ? '#10B981' : (c.active === 1 ? '#38BDF8' : (c.active === 2 ? '#F59E0B' : '#EF4444'));
@@ -4075,10 +4157,11 @@ function renderAdminCouriers() {
                     </span>
                 </td>
                 <td>
-                    <span class="badge ${c.active > 0 ? 'badge-hazirlaniyor' : 'badge-musait'}" style="display:inline-flex;align-items:center;gap:5px;">
-                        <span style="width:6px;height:6px;border-radius:50%;background:currentColor;"></span>
-                        ${c.active > 0 ? 'GÖREVDE' : 'MÜSAİT'}
-                    </span>
+                    ${c.status === 'offline'
+                        ? '<span class="badge badge-iptal" style="display:inline-flex;align-items:center;gap:5px;"><span style="width:6px;height:6px;border-radius:50%;background:currentColor;"></span>ÇEVRİMDIŞI</span>'
+                        : (c.status === 'mesgul'
+                            ? '<span class="badge badge-hazir" style="display:inline-flex;align-items:center;gap:5px;"><span style="width:6px;height:6px;border-radius:50%;background:currentColor;"></span>MOLA / MEŞGUL</span>'
+                            : `<span class="badge ${c.active > 0 ? 'badge-hazirlaniyor' : 'badge-musait'}" style="display:inline-flex;align-items:center;gap:5px;"><span style="width:6px;height:6px;border-radius:50%;background:currentColor;"></span>${c.active > 0 ? 'GÖREVDE' : 'MÜSAİT'}</span>`)}
                 </td>
             </tr>
         `;
@@ -4119,9 +4202,9 @@ function renderAdminAudit() {
                     <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--text-2);background:var(--surface-2);padding:3px 8px;border-radius:8px;border:1px solid var(--border);">${escapeHtml(l.time)}</span>
                 </td>
                 <td>
-                    <button type="button" onclick="openReceiptModal(${l.orderId})" style="background:none;border:none;padding:0;cursor:pointer;font-weight:900;color:var(--primary);font-size:13px;letter-spacing:0.2px;" title="Sipariş Fişini Aç">
-                        #ORD-${l.orderId}
-                    </button>
+                    ${l.orderId
+                        ? `<button type="button" onclick="openReceiptModal(${l.orderId})" style="background:none;border:none;padding:0;cursor:pointer;font-weight:900;color:var(--primary);font-size:13px;letter-spacing:0.2px;" title="Sipariş Fişini Aç">#ORD-${l.orderId}</button>`
+                        : '<span style="color:var(--text-3);font-size:12px;font-weight:700;">— Sistem</span>'}
                 </td>
                 <td>
                     ${prevMeta
@@ -4158,7 +4241,7 @@ function renderFlashDeals() {
         return `
             <div class="flash-card" onclick="openCustomizer(${item.id})">
                 <div class="flash-img-wrap">
-                    <img class="flash-img" src="${item.img}" alt="${escapeHtml(item.name)}" loading="lazy">
+                    <img class="flash-img" src="${escapeHtml((typeof item.img === 'string' && /^(https?:\/\/|\/?img\/)/i.test(item.img.trim())) ? item.img.trim() : '')}" alt="${escapeHtml(item.name)}" loading="lazy">
                     <div class="flash-badge"><i class="fa-solid fa-bolt"></i> ${escapeHtml(d.discount)}</div>
                     <div class="flash-rest-tag">${rest ? `${escapeHtml(rest.emoji)} ${escapeHtml(rest.name)}` : 'Cravelo Şef'}</div>
                     <button type="button" class="flash-quick-btn" onclick="event.stopPropagation();quickAddFlash(${item.id})" title="Hızlı Ekle">
@@ -4193,7 +4276,7 @@ function renderPopularShowcase() {
         return `
             <div class="pop-card" onclick="openCustomizer(${item.id})">
                 <div class="pop-img-wrap">
-                    <img class="pop-img" src="${item.img}" alt="${escapeHtml(item.name)}" loading="lazy">
+                    <img class="pop-img" src="${escapeHtml((typeof item.img === 'string' && /^(https?:\/\/|\/?img\/)/i.test(item.img.trim())) ? item.img.trim() : '')}" alt="${escapeHtml(item.name)}" loading="lazy">
                     <div class="pop-tag"><i class="fa-solid fa-fire"></i> ${escapeHtml(item.tag)}</div>
                 </div>
                 <div class="pop-info">
@@ -4203,7 +4286,7 @@ function renderPopularShowcase() {
                         ${rest ? `<span style="margin-left:6px;color:#F59E0B;font-weight:800;">★ ${escapeHtml(rest.rating)}</span>` : ''}
                     </div>
                     <div class="pop-bottom">
-                        <span class="pop-price">${item.price.toFixed(2)} ₺</span>
+                        <span class="pop-price">${getEffectiveItemPrice(item).toFixed(2)} ₺</span>
                         <button type="button" class="pop-add-btn" onclick="event.stopPropagation();openCustomizer(${item.id})" title="Sepete Ekle">
                             <i class="fa-solid fa-plus"></i> Ekle
                         </button>
@@ -4221,6 +4304,11 @@ function scrollToRestaurants() {
 function quickAddFlash(itemId) {
     const item = GustoState.get().menuItems.find(m => m.id === itemId);
     if (!item) return;
+    const rest = (GustoState.get().restaurants || []).find(r => r.id === item.rId);
+    if (rest && rest.isActive === false) {
+        showToast('🚪', `"${rest.name}" şu anda kapalı olduğu için sipariş alınmıyor.`, 'warn');
+        return;
+    }
     if (!GustoState.get().selectedRestId || GustoState.get().selectedRestId !== item.rId) {
         selectRestaurant(item.rId);
     }
@@ -4361,15 +4449,16 @@ async function craveloApiFetch(endpoint, options = {}) {
     const url = base + endpoint;
     const method = String(options.method || 'GET').toUpperCase();
     const csrf = (method !== 'GET' && method !== 'HEAD') ? getCraveloCsrfToken() : '';
+    const { headers: extraHeaders, ...restOptions } = options || {};
     const fetchOpts = {
+        ...restOptions,
         credentials: 'same-origin',
         headers: {
             'Accept': 'application/json',
-            ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+            ...(restOptions.body ? { 'Content-Type': 'application/json' } : {}),
             ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
-            ...(options.headers || {})
-        },
-        ...options
+            ...(extraHeaders || {})
+        }
     };
 
     try {
@@ -4594,11 +4683,14 @@ function hydrateOrdersForActiveUser(serverOrdersList, activeRole) {
     }
 
     // Geri yüklenen aktif sipariş varsa harita kurye animasyonunu başlat
-    if (changed && state.activeOrder && !['teslim_edildi', 'iptal'].includes(state.activeOrder.status)) {
+    if (changed && state.activeOrder && state.activeOrder.deliveryMode !== 'takeaway' && state.activeOrder.courierId && !['teslim_edildi', 'iptal'].includes(state.activeOrder.status)) {
         const rObj = (state.restaurants || []).find(x => x.id === state.activeOrder.rId);
-        const cObj = (state.couriers || []).find(x => x.id === state.activeOrder.courierId) || (state.couriers || [])[0];
+        const cObj = (state.couriers || []).find(x => x.id === state.activeOrder.courierId);
+        const targetLoc = typeof getOrderDeliveryLocation === 'function'
+            ? getOrderDeliveryLocation(state.activeOrder, state.customerLocation)
+            : state.customerLocation;
         if (rObj && cObj && typeof GustoMap !== 'undefined' && typeof GustoMap.startCourierAnimation === 'function') {
-            GustoMap.startCourierAnimation(cObj, rObj, state.customerLocation);
+            GustoMap.startCourierAnimation(cObj, rObj, targetLoc);
         }
     }
 
@@ -4762,6 +4854,7 @@ async function craveloPollServerPartialRefresh() {
                     state.activeOrder.courier = res.data.courier.name;
                     if (res.data.courier.id) state.activeOrder.courierId = Number(res.data.courier.id);
                 }
+                let deliveredOrderId = null;
                 if (serverStatus === 'iptal' || serverStatus === 'teslim_edildi') {
                     GustoState.stopSimulation();
                     if (typeof GustoMap !== 'undefined' && GustoMap.stopCourierAnimation) {
@@ -4770,10 +4863,14 @@ async function craveloPollServerPartialRefresh() {
                     const finished = { ...state.activeOrder };
                     const exists = (state.orderHistory || []).some(o => o && (o.id === finished.id || (finished.serverOrderId && o.serverOrderId === finished.serverOrderId)));
                     if (!exists) state.orderHistory.unshift(finished);
+                    if (serverStatus === 'teslim_edildi') deliveredOrderId = finished.id;
                     state.activeOrder = null;
                 }
                 GustoState.persist();
                 updateOrderTrackerUI();
+                if (deliveredOrderId && typeof openRatingModal === 'function') {
+                    openRatingModal(deliveredOrderId);
+                }
             }
         }
     } else if (role === 'restaurant') {
@@ -4788,14 +4885,14 @@ async function craveloPollServerPartialRefresh() {
     } else if (role === 'admin') {
         const auditRes = await craveloApiFetch('/api/audit-logs', { method: 'GET', silentError: true });
         if (auditRes && auditRes.ok && auditRes.data && Array.isArray(auditRes.data.audit_logs)) {
-            state.auditLogs = auditRes.data.audit_logs.map((row, idx) => {
+            state.auditLogs = auditRes.data.audit_logs.map((row) => {
                 const detailStr = String(row.detail || '');
-                const orderIdMatch = detailStr.match(/#(\d+)/);
+                const orderIdMatch = detailStr.match(/Sipari[sş]\s*#(\d+)/i);
                 const actionStr = String(row.action || '');
                 const statusMatch = actionStr.match(/->\s*(\w+)/);
                 return {
                     time: row.time || '',
-                    orderId: orderIdMatch ? Number(orderIdMatch[1]) : (idx + 1),
+                    orderId: orderIdMatch ? Number(orderIdMatch[1]) : null,
                     prevStatus: '—',
                     newStatus: statusMatch ? statusMatch[1] : (actionStr.includes('İptal') ? 'iptal' : (actionStr.includes('Teslim') ? 'teslim_edildi' : 'alindi')),
                     actor: row.user || 'Sistem',

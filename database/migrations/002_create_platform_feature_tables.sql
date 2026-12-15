@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS reviews (
     comment VARCHAR(500) NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_reviews_restaurant (restaurant_id),
-    INDEX idx_reviews_order_user (order_id, user_id),
+    UNIQUE KEY uk_reviews_order_user (order_id, user_id),
     CONSTRAINT fk_reviews_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE SET NULL,
     CONSTRAINT fk_reviews_restaurant FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE,
     CONSTRAINT fk_reviews_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE

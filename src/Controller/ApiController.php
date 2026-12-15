@@ -93,6 +93,7 @@ final class ApiController extends Controller
             'save_addresses',
             'submit_review',
             'send_message',
+            'topup_wallet',
         ];
         if (in_array($action, $postOnlyActions, true) && $request->getMethod() !== 'POST') {
             Response::json([
@@ -126,6 +127,7 @@ final class ApiController extends Controller
             'save_addresses',
             'submit_review',
             'send_message',
+            'topup_wallet',
         ];
         if (Session::has('user') && in_array($action, $csrfProtectedActions, true)) {
             $bodyForCsrf = $request->all();
@@ -144,11 +146,15 @@ final class ApiController extends Controller
         switch ($action) {
             case 'health':
             case 'ping':
+                $isMysql = \App\Repository\RepositoryFactory::isMySql();
                 Response::json([
                     'status' => 'success',
-                    'stage' => 'Aşama 2: Veritabanısız Çalışan Prototip',
-                    'storage_engine' => 'JSON Files (storage/*.json) with flock(LOCK_EX)',
-                    'php_version' => PHP_VERSION
+                    'stage' => $isMysql
+                        ? 'Aşama 3: MySQL / MariaDB PDO Üretim Sürümü'
+                        : 'Aşama 3: Yerel JSON Yedek Modu (DB_DRIVER=json)',
+                    'storage_engine' => $isMysql
+                        ? 'MySQL / MariaDB InnoDB (PDO Native Prepared Statements)'
+                        : 'JSON Files (storage/*.json) with flock(LOCK_EX)',
                 ]);
                 return;
 
@@ -266,7 +272,9 @@ final class ApiController extends Controller
             case 'toggle_restaurant_active':
                 $body = $request->all();
                 $restId = (int)($body['restaurant_id'] ?? $body['id'] ?? 0);
-                $desired = array_key_exists('is_active', $body) ? (bool)$body['is_active'] : null;
+                $desired = array_key_exists('is_active', $body)
+                    ? filter_var($body['is_active'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+                    : null;
                 $this->handleFeatureCall(fn(): array => $this->featureService->toggleRestaurantActive($user, $restId, $desired));
                 return;
 
@@ -338,6 +346,12 @@ final class ApiController extends Controller
                 $this->handleFeatureCall(fn(): array => $this->featureService->saveUserAddresses($user, $addrs, $activeLoc));
                 return;
 
+            case 'topup_wallet':
+                $body = $request->all();
+                $amt = (float)($body['amount_tl'] ?? 0.0);
+                $this->handleFeatureCall(fn(): array => $this->featureService->topUpWallet($user, $amt));
+                return;
+
             case 'get_reviews':
                 $body = $request->all();
                 $rId = isset($body['restaurant_id']) ? (int)$body['restaurant_id'] : null;
@@ -370,8 +384,9 @@ final class ApiController extends Controller
                 $restId = (int)($body['restaurant_id'] ?? 1);
                 $rawDate = trim((string)($body['date'] ?? ''));
                 $date = $rawDate !== '' ? $rawDate : date('Y-m-d');
-                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
-                    Response::json(['status' => 'error', 'message' => 'Geçersiz tarih formatı! Beklenen format: YYYY-MM-DD.'], 400);
+                $parsedDate = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+                if ($parsedDate === false || $parsedDate->format('Y-m-d') !== $date) {
+                    Response::json(['status' => 'error', 'message' => 'Geçersiz takvim tarihi! Beklenen format: YYYY-MM-DD.'], 400);
                     return;
                 }
                 try {
@@ -573,7 +588,9 @@ final class ApiController extends Controller
             Response::json(['status' => 'error', 'message' => 'Geçerli bir ürün kimliği (menu_item_id) belirtilmelidir.'], 400);
             return;
         }
-        $desiredAvailable = array_key_exists('is_available', $body) ? (bool)$body['is_available'] : null;
+        $desiredAvailable = array_key_exists('is_available', $body)
+            ? filter_var($body['is_available'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+            : null;
 
         try {
             $res = $this->orderService->toggleMenuItemAvailability($menuItemId, $user, $desiredAvailable);

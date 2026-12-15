@@ -25,18 +25,28 @@ final class AuthService
             throw new InvalidArgumentException("Dışarıdan yalnızca müşteri (customer) hesabı açılabilir.");
         }
 
+        $lenFn = static fn(string $s): int => function_exists('mb_strlen') ? mb_strlen($s, 'UTF-8') : strlen($s);
+
         $username = trim($username);
-        if (strlen($username) < 3) {
+        if ($lenFn($username) < 3) {
             throw new InvalidArgumentException("Kullanıcı adı en az 3 karakter olmalıdır.");
+        }
+        if ($lenFn($username) > 64) {
+            throw new InvalidArgumentException("Kullanıcı adı en fazla 64 karakter olabilir.");
         }
 
         $cleanFullName = trim($fullName);
-        if ($cleanFullName === '') {
-            throw new InvalidArgumentException("Ad Soyad alanı boş bırakılamaz.");
+        if ($cleanFullName === '' || $lenFn($cleanFullName) > 120) {
+            throw new InvalidArgumentException("Ad Soyad alanı boş bırakılamaz ve en fazla 120 karakter olabilir.");
         }
 
         if (strlen($plainPassword) < 6) {
             throw new InvalidArgumentException("Parola en az 6 karakter olmalıdır.");
+        }
+
+        $cleanPhone = trim($phone);
+        if ($lenFn($cleanPhone) > 30) {
+            throw new InvalidArgumentException("Telefon numarası en fazla 30 karakter olabilir.");
         }
 
         if ($this->userRepo->findByUsername($username) !== null) {
@@ -49,7 +59,7 @@ final class AuthService
             username: $username,
             passwordHash: $passwordHash,
             fullName: $cleanFullName,
-            phone: trim($phone),
+            phone: $cleanPhone,
             role: $role
         );
 

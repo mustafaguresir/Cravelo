@@ -78,7 +78,7 @@ final class PlatformFeatureService
             if ($platformDataRepo !== null) {
                 $this->platformDataRepo = $platformDataRepo;
             } elseif ($this->orderRepo instanceof MySqlOrderRepository) {
-                $this->platformDataRepo = new MySqlPlatformDataRepository();
+                $this->platformDataRepo = new MySqlPlatformDataRepository($this->orderRepo->getPdo());
             } elseif ($this->orderRepo instanceof JsonOrderRepository) {
                 $this->platformDataRepo = new JsonPlatformDataRepository($this->storageDir);
             } else {
@@ -86,13 +86,14 @@ final class PlatformFeatureService
             }
         }
 
+        $isJsonOrderRepo = $this->orderRepo instanceof JsonOrderRepository;
         $this->orderService = $orderService ?? new OrderService(
             orderRepo: $this->orderRepo,
             restaurantRepo: $this->restaurantRepo,
             courierRepo: $this->courierRepo,
             userRepo: $this->userRepo,
-            auditLogFile: $this->storageDir . '/audit_logs.json',
-            dispatchLockFile: $this->storageDir . '/dispatch.lock',
+            auditLogFile: $isJsonOrderRepo ? ($this->storageDir . '/audit_logs.json') : null,
+            dispatchLockFile: $isJsonOrderRepo ? ($this->storageDir . '/dispatch.lock') : null,
             platformDataRepo: $this->platformDataRepo
         );
         $this->dispatchLockFile = $this->storageDir . '/dispatch.lock';
@@ -180,33 +181,41 @@ final class PlatformFeatureService
         float $lon,
         string $neighborhood
     ): array {
-        $courier = $this->resolveAuthorizedCourier($sessionUser, $courierId);
-
         if (!is_finite($lat) || !is_finite($lon) || $lat < -90 || $lat > 90 || $lon < -180 || $lon > 180) {
             throw new InvalidArgumentException('Geçersiz coğrafi koordinat gönderildi.');
         }
 
-        $courier->currentX = max(0, min(40, $x));
-        $courier->currentY = max(0, min(40, $y));
-        $courier->latitude = round($lat, 6);
-        $courier->longitude = round($lon, 6);
-        $cleanNb = trim($neighborhood);
-        if ($cleanNb !== '') {
-            $courier->neighborhood = $cleanNb;
+        $exec = function () use ($sessionUser, $courierId, $x, $y, $lat, $lon, $neighborhood): array {
+            $courier = $this->resolveAuthorizedCourier($sessionUser, $courierId);
+            $courier->currentX = max(0, min(40, $x));
+            $courier->currentY = max(0, min(40, $y));
+            $courier->latitude = round($lat, 6);
+            $courier->longitude = round($lon, 6);
+            $cleanNb = trim($neighborhood);
+            if ($cleanNb !== '') {
+                $courier->neighborhood = $this->utf8Slice($cleanNb, 120);
+            }
+            $this->courierRepo->save($courier);
+
+            $this->appendAudit(
+                'Kurye Konumu Güncellendi',
+                (string)($sessionUser['fullName'] ?? $courier->name),
+                $courier->name . ' -> ' . ($courier->neighborhood !== '' ? $courier->neighborhood : 'Kadıköy')
+            );
+
+            return [
+                'status' => 'success',
+                'message' => 'Kurye konumu sunucuda güncellendi.',
+                'courier' => $courier->toArray(),
+            ];
+        };
+
+        if ($this->orderRepo instanceof MySqlOrderRepository) {
+            return $this->orderRepo->runInTransaction($exec);
         }
-        $this->courierRepo->save($courier);
-
-        $this->appendAudit(
-            'Kurye Konumu Güncellendi',
-            (string)($sessionUser['fullName'] ?? $courier->name),
-            $courier->name . ' -> ' . ($courier->neighborhood !== '' ? $courier->neighborhood : 'Kadıköy')
-        );
-
-        return [
-            'status' => 'success',
-            'message' => 'Kurye konumu sunucuda güncellendi.',
-            'courier' => $courier->toArray(),
-        ];
+        return ($this->orderRepo instanceof JsonOrderRepository)
+            ? JsonStorageHelper::withLock($this->dispatchLockFile, $exec)
+            : $exec();
     }
 
     /**
@@ -217,32 +226,49 @@ final class PlatformFeatureService
      */
     public function updateCourierStatus(array $sessionUser, int $courierId, string $statusStr): array
     {
-        $courier = $this->resolveAuthorizedCourier($sessionUser, $courierId);
         $newStatus = CourierStatus::tryFrom(strtolower(trim($statusStr)));
         if ($newStatus === null) {
             throw new InvalidArgumentException("Geçersiz kurye durumu: {$statusStr}");
         }
 
-        $courier->status = $newStatus;
-        $this->courierRepo->save($courier);
+        $exec = function () use ($sessionUser, $courierId, $newStatus): array {
+            $courier = $this->resolveAuthorizedCourier($sessionUser, $courierId);
+            if (
+                $newStatus === CourierStatus::OFFLINE
+                && $courier->activeOrdersCount > 0
+                && (string)($sessionUser['role'] ?? '') !== 'admin'
+            ) {
+                throw new InvalidArgumentException('Üzerinizde aktif teslimat varken çevrimdışı (offline) moda geçemezsiniz.');
+            }
 
-        $label = match ($newStatus) {
-            CourierStatus::MUSAIT => 'MÜSAİT',
-            CourierStatus::MESGUL => 'MEŞGUL / MOLA',
-            CourierStatus::OFFLINE => 'ÇEVRİMDIŞI',
+            $courier->status = $newStatus;
+            $this->courierRepo->save($courier);
+
+            $label = match ($newStatus) {
+                CourierStatus::MUSAIT => 'MÜSAİT',
+                CourierStatus::MESGUL => 'MEŞGUL / MOLA',
+                CourierStatus::OFFLINE => 'ÇEVRİMDIŞI',
+            };
+
+            $this->appendAudit(
+                'Kurye Vardiya Durumu: ' . $label,
+                (string)($sessionUser['fullName'] ?? $courier->name),
+                $courier->name . ' durumu ' . $label . ' olarak kaydedildi'
+            );
+
+            return [
+                'status' => 'success',
+                'message' => "Vardiya durumunuz '{$label}' olarak kaydedildi.",
+                'courier' => $courier->toArray(),
+            ];
         };
 
-        $this->appendAudit(
-            'Kurye Vardiya Durumu: ' . $label,
-            (string)($sessionUser['fullName'] ?? $courier->name),
-            $courier->name . ' durumu ' . $label . ' olarak kaydedildi'
-        );
-
-        return [
-            'status' => 'success',
-            'message' => "Vardiya durumunuz '{$label}' olarak kaydedildi.",
-            'courier' => $courier->toArray(),
-        ];
+        if ($this->orderRepo instanceof MySqlOrderRepository) {
+            return $this->orderRepo->runInTransaction($exec);
+        }
+        return ($this->orderRepo instanceof JsonOrderRepository)
+            ? JsonStorageHelper::withLock($this->dispatchLockFile, $exec)
+            : $exec();
     }
 
     /**
@@ -268,10 +294,19 @@ final class PlatformFeatureService
         $image = isset($payload['image']) && is_string($payload['image']) && trim($payload['image']) !== ''
             ? trim($payload['image'])
             : null;
-        $isAvailable = array_key_exists('is_available', $payload) ? (bool)$payload['is_available'] : true;
+        if ($image !== null && ($this->utf8Len($image) > 512 || !preg_match('#^(https?://|/img/|img/)[^\s"\'<>]+$#i', $image))) {
+            throw new InvalidArgumentException('Geçersiz görsel bağlantısı. Yalnızca http(s):// veya img/ yollarına (en fazla 512 karakter) izin verilir.');
+        }
+        $parsedAvail = array_key_exists('is_available', $payload)
+            ? filter_var($payload['is_available'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+            : true;
+        $isAvailable = $parsedAvail ?? true;
 
-        if ($name === '' || strlen($name) < 2) {
-            throw new InvalidArgumentException('Ürün adı en az 2 karakter olmalıdır.');
+        if ($name === '' || $this->utf8Len($name) < 2 || $this->utf8Len($name) > 140) {
+            throw new InvalidArgumentException('Ürün adı 2 ile 140 karakter arasında olmalıdır.');
+        }
+        if ($this->utf8Len($category) > 64) {
+            $category = $this->utf8Slice($category, 64);
         }
         if (!is_finite($price) || $price <= 0 || $price > 50000) {
             throw new InvalidArgumentException('Ürün fiyatı 0 ile 50.000 ₺ arasında geçerli bir tutar olmalıdır.');
@@ -406,6 +441,9 @@ final class PlatformFeatureService
             if ($newCourier === null) {
                 throw new RuntimeException("Kurye #{$newCourierId} bulunamadı.", 404);
             }
+            if ($newCourier->status === CourierStatus::OFFLINE) {
+                throw new InvalidArgumentException("Çevrimdışı (offline) durumdaki kuryeye ('{$newCourier->name}') sipariş atanamaz.");
+            }
 
             $oldCourierId = $order->courierId;
             if ($oldCourierId !== null && $oldCourierId !== $newCourier->id) {
@@ -431,6 +469,9 @@ final class PlatformFeatureService
             ];
         };
 
+        if ($this->orderRepo instanceof MySqlOrderRepository) {
+            return $this->orderRepo->runInTransaction($exec);
+        }
         return ($this->orderRepo instanceof JsonOrderRepository)
             ? JsonStorageHelper::withLock($this->dispatchLockFile, $exec)
             : $exec();
@@ -474,13 +515,15 @@ final class PlatformFeatureService
         $modeCounts = ['courier' => 0, 'takeaway' => 0];
         $totalRevenue = 0.0;
         $validOrdersCount = 0;
+        $matchedOrdersCount = 0;
 
         $cleanDate = ($dateFilter !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($dateFilter))) ? trim($dateFilter) : null;
 
         foreach ($orders as $o) {
-            if ($cleanDate !== null && $o->createdAt !== null && !str_starts_with($o->createdAt, $cleanDate)) {
+            if ($cleanDate !== null && ($o->createdAt === null || !str_starts_with($o->createdAt, $cleanDate))) {
                 continue;
             }
+            $matchedOrdersCount++;
             $stKey = $o->status->value;
             $statusCounts[$stKey] = ($statusCounts[$stKey] ?? 0) + 1;
             $modeKey = ($o->deliveryMode === 'takeaway') ? 'takeaway' : 'courier';
@@ -509,7 +552,7 @@ final class PlatformFeatureService
         return [
             'status' => 'success',
             'date' => $cleanDate ?? 'all',
-            'total_orders' => count($orders),
+            'total_orders' => $matchedOrdersCount,
             'valid_orders' => $validOrdersCount,
             'total_revenue' => round($totalRevenue, 2),
             'avg_order_value' => $validOrdersCount > 0 ? round($totalRevenue / $validOrdersCount, 2) : 0.0,
@@ -562,15 +605,25 @@ final class PlatformFeatureService
         }
 
         $cleanName = trim($fullName);
-        if ($cleanName === '' || strlen($cleanName) < 2) {
-            throw new InvalidArgumentException('Ad Soyad en az 2 karakter olmalıdır.');
+        if ($cleanName === '' || $this->utf8Len($cleanName) < 2 || $this->utf8Len($cleanName) > 120) {
+            throw new InvalidArgumentException('Ad Soyad 2 ile 120 karakter arasında olmalıdır.');
+        }
+
+        $cleanPhone = trim($phone);
+        if ($cleanPhone !== '' && ($this->utf8Len($cleanPhone) > 30 || !preg_match('/^[0-9+\-\s()]{7,30}$/', $cleanPhone))) {
+            throw new InvalidArgumentException('Geçerli bir telefon numarası giriniz.');
+        }
+
+        if ($email !== null && trim($email) !== '') {
+            $cleanEmail = trim($email);
+            if ($this->utf8Len($cleanEmail) > 120 || filter_var($cleanEmail, FILTER_VALIDATE_EMAIL) === false) {
+                throw new InvalidArgumentException('Geçerli bir e-posta adresi (en fazla 120 karakter) giriniz.');
+            }
+            $user->email = $cleanEmail;
         }
 
         $user->fullName = $cleanName;
-        $user->phone = trim($phone);
-        if ($email !== null && trim($email) !== '') {
-            $user->email = trim($email);
-        }
+        $user->phone = $cleanPhone;
         $this->userRepo->save($user);
 
         return [
@@ -612,27 +665,43 @@ final class PlatformFeatureService
             if ($title === '') {
                 continue;
             }
+            $addrLat = (float)($a['lat'] ?? 40.9840);
+            $addrLon = (float)($a['lon'] ?? 29.0270);
+            if (!is_finite($addrLat) || $addrLat < -90.0 || $addrLat > 90.0) {
+                $addrLat = 40.9840;
+            }
+            if (!is_finite($addrLon) || $addrLon < -180.0 || $addrLon > 180.0) {
+                $addrLon = 29.0270;
+            }
             $sanitized[] = [
                 'id' => (int)($a['id'] ?? ($idx + 1)),
-                'title' => substr($title, 0, 80),
-                'desc' => substr($desc, 0, 200),
-                'x' => (int)($a['x'] ?? 18),
-                'y' => (int)($a['y'] ?? 14),
-                'lat' => round((float)($a['lat'] ?? 40.9840), 6),
-                'lon' => round((float)($a['lon'] ?? 29.0270), 6),
-                'neighborhood' => substr(trim((string)($a['neighborhood'] ?? 'Kadıköy')), 0, 80),
+                'title' => $this->utf8Slice($title, 80),
+                'desc' => $this->utf8Slice($desc, 200),
+                'x' => max(0, min(40, (int)($a['x'] ?? 18))),
+                'y' => max(0, min(40, (int)($a['y'] ?? 14))),
+                'lat' => round($addrLat, 6),
+                'lon' => round($addrLon, 6),
+                'neighborhood' => $this->utf8Slice(trim((string)($a['neighborhood'] ?? 'Kadıköy')), 80),
                 'isDefault' => (bool)($a['isDefault'] ?? false),
             ];
         }
 
         $normalizedLoc = null;
         if ($activeLocation !== null) {
+            $locLat = (float)($activeLocation['lat'] ?? 40.9840);
+            $locLon = (float)($activeLocation['lon'] ?? 29.0270);
+            if (!is_finite($locLat) || $locLat < -90.0 || $locLat > 90.0) {
+                $locLat = 40.9840;
+            }
+            if (!is_finite($locLon) || $locLon < -180.0 || $locLon > 180.0) {
+                $locLon = 29.0270;
+            }
             $normalizedLoc = [
-                'x' => (int)($activeLocation['x'] ?? 18),
-                'y' => (int)($activeLocation['y'] ?? 14),
-                'lat' => round((float)($activeLocation['lat'] ?? 40.9840), 6),
-                'lon' => round((float)($activeLocation['lon'] ?? 29.0270), 6),
-                'name' => substr(trim((string)($activeLocation['name'] ?? 'Evim (Moda)')), 0, 80),
+                'x' => max(0, min(40, (int)($activeLocation['x'] ?? 18))),
+                'y' => max(0, min(40, (int)($activeLocation['y'] ?? 14))),
+                'lat' => round($locLat, 6),
+                'lon' => round($locLon, 6),
+                'name' => $this->utf8Slice(trim((string)($activeLocation['name'] ?? 'Evim (Moda)')), 80),
             ];
         }
 
@@ -661,18 +730,22 @@ final class PlatformFeatureService
         }
 
         $orderId = (int)($payload['order_id'] ?? 0);
-        $restaurantId = (int)($payload['restaurant_id'] ?? 0);
-
-        if ($orderId > 0) {
-            $order = $this->orderRepo->findById($orderId);
-            if ($order !== null) {
-                if ($role === 'customer' && $order->customerId !== $userId) {
-                    throw new RuntimeException('Yalnızca kendi siparişinizi değerlendirebilirsiniz.', 403);
-                }
-                $restaurantId = $order->restaurantId;
-            }
+        if ($orderId <= 0) {
+            throw new InvalidArgumentException('Değerlendirme yapabilmek için geçerli bir teslim edilmiş sipariş (order_id) seçilmelidir.');
         }
 
+        $order = $this->orderRepo->findById($orderId);
+        if ($order === null) {
+            throw new RuntimeException("Sipariş #{$orderId} bulunamadı.", 404);
+        }
+        if ($role === 'customer' && $order->customerId !== $userId) {
+            throw new RuntimeException('Yalnızca kendi siparişinizi değerlendirebilirsiniz.', 403);
+        }
+        if ($order->status !== OrderStatus::TESLIM_EDILDI) {
+            throw new InvalidArgumentException('Yalnızca teslim edilmiş siparişler değerlendirilebilir.');
+        }
+
+        $restaurantId = $order->restaurantId;
         if ($restaurantId <= 0 || $this->restaurantRepo->findById($restaurantId) === null) {
             throw new InvalidArgumentException('Geçerli bir restoran seçilmelidir.');
         }
@@ -681,11 +754,11 @@ final class PlatformFeatureService
         $speed = max(1, min(5, (int)($payload['speed'] ?? 5)));
         $service = max(1, min(5, (int)($payload['service'] ?? 5)));
         $avg = round(($taste + $speed + $service) / 3.0, 2);
-        $comment = substr(trim((string)($payload['comment'] ?? '')), 0, 500);
+        $comment = $this->utf8Slice(trim((string)($payload['comment'] ?? '')), 500);
         $rawTags = is_array($payload['tags'] ?? null) ? $payload['tags'] : [];
         $tags = [];
         foreach (array_slice($rawTags, 0, 8) as $t) {
-            $cleanTag = substr(trim((string)$t), 0, 60);
+            $cleanTag = $this->utf8Slice(trim((string)$t), 60);
             if ($cleanTag !== '') {
                 $tags[] = $cleanTag;
             }
@@ -714,7 +787,7 @@ final class PlatformFeatureService
         $this->appendAudit(
             'Müşteri Değerlendirmesi (' . number_format($avg, 1) . '★)',
             $authorName,
-            "Restoran #{$restaurantId}" . ($orderId > 0 ? " / Sipariş #{$orderId}" : '')
+            "Restoran #{$restaurantId} / Sipariş #{$orderId}"
         );
 
         return [
@@ -782,8 +855,8 @@ final class PlatformFeatureService
         if ($cleanText === '') {
             throw new InvalidArgumentException('Mesaj metni boş olamaz.');
         }
-        if (strlen($cleanText) > 500) {
-            $cleanText = substr($cleanText, 0, 500);
+        if ($this->utf8Len($cleanText) > 500) {
+            $cleanText = $this->utf8Slice($cleanText, 500);
         }
 
         $senderId = (int)($sessionUser['id'] ?? 0);
@@ -804,6 +877,39 @@ final class PlatformFeatureService
             'status' => 'success',
             'order_id' => $orderId,
             'message_item' => $saved,
+        ];
+    }
+
+    /**
+     * Cravelo Cüzdan demo bakiye yükleme (1 - 1000 TL arası, 1 TL = 10 Puan).
+     *
+     * @param array<string, mixed> $sessionUser
+     * @return array<string, mixed>
+     */
+    public function topUpWallet(array $sessionUser, float $amountTl): array
+    {
+        $userId = (int)($sessionUser['id'] ?? 0);
+        if ($userId <= 0) {
+            throw new RuntimeException('Yetkisiz erişim! Lütfen oturum açınız.', 401);
+        }
+        if (!is_finite($amountTl) || $amountTl < 1.0 || $amountTl > 1000.0) {
+            throw new InvalidArgumentException('Yükleme tutarı 1 ₺ ile 1.000 ₺ arasında olmalıdır.');
+        }
+
+        $deltaPoints = (int)round($amountTl * 10);
+        $newPoints = $this->adjustWalletPoints($userId, $deltaPoints);
+
+        $this->appendAudit(
+            'Cravelo Cüzdan Yüklemesi',
+            (string)($sessionUser['fullName'] ?? $sessionUser['username'] ?? 'Müşteri'),
+            sprintf('+%.2f ₺ (+%d Puan) — Yeni Bakiye: %d Puan', $amountTl, $deltaPoints, $newPoints)
+        );
+
+        return [
+            'status' => 'success',
+            'wallet_points' => $newPoints,
+            'added_points' => $deltaPoints,
+            'message' => sprintf('+%.2f ₺ Cravelo Cüzdana yüklendi!', $amountTl),
         ];
     }
 
@@ -872,5 +978,15 @@ final class PlatformFeatureService
     private function appendAudit(string $action, string $user, string $detail): void
     {
         $this->platformDataRepo->appendAuditLog($action, $user, $detail);
+    }
+
+    private function utf8Len(string $value): int
+    {
+        return function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value);
+    }
+
+    private function utf8Slice(string $value, int $maxLength): string
+    {
+        return function_exists('mb_substr') ? mb_substr($value, 0, $maxLength, 'UTF-8') : substr($value, 0, $maxLength);
     }
 }

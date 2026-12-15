@@ -71,7 +71,7 @@
                     });
                 }
             });
-            state.outOfStockItems = outOfStockIds;
+            state.outOfStockItemIds = outOfStockIds;
         }
 
         // 3. Kuryeleri sunucu kaynağıyla eşitle (vardiya durumu, canlı koordinatlar ve iş yükü)
@@ -135,6 +135,9 @@
             if (typeof global.updateAddressLabel === 'function') {
                 global.updateAddressLabel();
             }
+        }
+        if (typeof global.GustoState.persist === 'function') {
+            global.GustoState.persist();
         }
         return true;
     }
@@ -291,10 +294,28 @@
         hydrateServerCatalog();
         hydrateServerProfile();
         bindGlobalModalAccessibility();
-        if (typeof global.renderRestaurantGrid === 'function' && typeof global.GustoState !== 'undefined') {
+        if (typeof global.GustoState !== 'undefined') {
+            if (typeof global.GustoState.persist === 'function') global.GustoState.persist();
             const st = global.GustoState.get();
             if (st.currentRole === 'customer') {
-                global.renderRestaurantGrid(st.activeCategory);
+                if (typeof global.renderFlashDeals === 'function') global.renderFlashDeals();
+                if (typeof global.renderPopularShowcase === 'function') global.renderPopularShowcase();
+                if (typeof global.renderRestaurantGrid === 'function') global.renderRestaurantGrid(st.activeCategory);
+                if (typeof global.renderSavedAddressesList === 'function') global.renderSavedAddressesList();
+                if (typeof global.updateCartUI === 'function') global.updateCartUI();
+            } else if (st.currentRole === 'restaurant') {
+                if (typeof global.renderResPanel === 'function') global.renderResPanel();
+            } else if (st.currentRole === 'courier') {
+                if (typeof global.renderCourierPanel === 'function') global.renderCourierPanel();
+                if (typeof global.GustoMap !== 'undefined' && typeof global.GustoMap.drawMap === 'function') {
+                    global.GustoMap.drawMap('courier-map-canvas');
+                }
+            } else if (st.currentRole === 'admin') {
+                if (typeof global.renderAdminCouriers === 'function') global.renderAdminCouriers();
+                if (typeof global.renderAdminRestaurants === 'function') global.renderAdminRestaurants();
+                if (typeof global.GustoMap !== 'undefined' && typeof global.GustoMap.drawMap === 'function') {
+                    global.GustoMap.drawMap('admin-map-canvas');
+                }
             }
         }
     }

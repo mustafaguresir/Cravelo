@@ -6,6 +6,11 @@ declare(strict_types=1);
  * Kullanım: php bin/migrate.php
  */
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit("Bu betik yalnızca CLI üzerinden çalıştırılabilir.\n");
+}
+
 $composerAutoload = __DIR__ . '/../vendor/autoload.php';
 if (file_exists($composerAutoload)) {
     require_once $composerAutoload;
@@ -70,16 +75,44 @@ foreach ($files as $file) {
         exit(1);
     }
 
-    $statements = array_filter(
-        array_map('trim', explode(';', $sql)),
-        static function (string $stmt): bool {
-            $clean = preg_replace('/^\s*--.*$/m', '', $stmt);
-            return trim((string)$clean) !== '';
+    $statements = [];
+    $buffer = '';
+    $inSingle = false;
+    $len = strlen($sql);
+    for ($i = 0; $i < $len; $i++) {
+        $ch = $sql[$i];
+        if (!$inSingle && $ch === '-' && ($i + 1 < $len) && $sql[$i + 1] === '-') {
+            while ($i < $len && $sql[$i] !== "\n") {
+                $i++;
+            }
+            continue;
         }
-    );
+        if ($ch === "'" && ($i === 0 || $sql[$i - 1] !== '\\')) {
+            $inSingle = !$inSingle;
+        }
+        if ($ch === ';' && !$inSingle) {
+            $clean = preg_replace('/^\s*--.*$/m', '', $buffer);
+            if (trim((string)$clean) !== '') {
+                $statements[] = trim($buffer);
+            }
+            $buffer = '';
+        } else {
+            $buffer .= $ch;
+        }
+    }
+    $cleanTail = preg_replace('/^\s*--.*$/m', '', $buffer);
+    if (trim((string)$cleanTail) !== '') {
+        $statements[] = trim($buffer);
+    }
 
-    foreach ($statements as $stmt) {
-        $pdo->exec($stmt);
+    try {
+        foreach ($statements as $stmt) {
+            $pdo->exec($stmt);
+        }
+    } finally {
+        if ($cfg['driver'] === 'mysql') {
+            $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+        }
     }
 
     $ins = $pdo->prepare('INSERT INTO schema_migrations (filename) VALUES (:fn)');

@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   verify:
-    name: PHP 8.2, PHPStan L5, PHPUnit (62), Node (215) & Python (59)
+    name: PHP 8.2, PHPStan L5, PHPUnit (74), Node (215) & Python (59)
     runs-on: ubuntu-latest
 
     steps:
@@ -40,7 +40,7 @@ jobs:
       - name: Run PHPStan (Level 5)
         run: vendor/bin/phpstan analyse --memory-limit=512M --no-progress
 
-      - name: Run PHPUnit 11 (62 Tests)
+      - name: Run PHPUnit 11 (74 Tests)
         run: vendor/bin/phpunit
 
       - name: Run Standalone PHP Suites (32 Tests)
