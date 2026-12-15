@@ -7,19 +7,19 @@
 SET NAMES utf8mb4;
 
 -- 1. Kullanıcılar (10 Hesap — 3 Müşteri, 3 Restoran Sahibi, 3 Kurye, 1 Yönetici)
--- Not: Varsayılan demo parolası 'hash123' için standart PHP password_hash() Bcrypt özeti kullanılır.
+-- Not: Demo parolası 'hash123' için doğrulanmış PHP password_hash() Bcrypt özeti kullanılır.
 INSERT INTO users (id, username, email, password_hash, full_name, phone, role) VALUES
-(1, 'ahmet_musteri', 'ahmet@ornek.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Ahmet Yılmaz', '05551112233', 'customer'),
-(2, 'ayse_musteri', 'ayse@ornek.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Ayşe Kaya', '05552223344', 'customer'),
-(3, 'mehmet_musteri', 'mehmet@ornek.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Mehmet Demir', '05553334455', 'customer'),
-(4, 'restoran_lezzet', 'lezzet@ornek.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Lezzet Kebap', '02163334455', 'restaurant'),
-(5, 'restoran_burger', 'burger@ornek.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Burger Lab', '02164445566', 'restaurant'),
-(6, 'restoran_pizza', 'pizza@ornek.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Pizza Roma', '02165556677', 'restaurant'),
-(7, 'kurye_ali', 'ali.kurye@ornek.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Ali Kaya', '05554445566', 'courier'),
-(8, 'kurye_veli', 'veli.kurye@ornek.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Veli Demir', '05555556677', 'courier'),
-(9, 'kurye_can', 'can.kurye@ornek.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Can Öz', '05556667788', 'courier'),
-(10, 'admin_mustafa', 'mustafaguresir@gmail.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Mustafa Güreşir', '05557778899', 'admin')
-ON DUPLICATE KEY UPDATE full_name = VALUES(full_name), email = VALUES(email);
+(1, 'ahmet_musteri', 'ahmet@ornek.com', '$2y$10$R1QqQ4K8i6QfYJvKF5F6NOqcqHPfOpVky/G7N9zaFByJtZWITFLf6', 'Ahmet Yılmaz', '05551112233', 'customer'),
+(2, 'ayse_musteri', 'ayse@ornek.com', '$2y$10$R1QqQ4K8i6QfYJvKF5F6NOqcqHPfOpVky/G7N9zaFByJtZWITFLf6', 'Ayşe Kaya', '05552223344', 'customer'),
+(3, 'mehmet_musteri', 'mehmet@ornek.com', '$2y$10$R1QqQ4K8i6QfYJvKF5F6NOqcqHPfOpVky/G7N9zaFByJtZWITFLf6', 'Mehmet Demir', '05553334455', 'customer'),
+(4, 'restoran_lezzet', 'lezzet@ornek.com', '$2y$10$R1QqQ4K8i6QfYJvKF5F6NOqcqHPfOpVky/G7N9zaFByJtZWITFLf6', 'Lezzet Kebap', '02163334455', 'restaurant'),
+(5, 'restoran_burger', 'burger@ornek.com', '$2y$10$R1QqQ4K8i6QfYJvKF5F6NOqcqHPfOpVky/G7N9zaFByJtZWITFLf6', 'Burger Lab', '02164445566', 'restaurant'),
+(6, 'restoran_pizza', 'pizza@ornek.com', '$2y$10$R1QqQ4K8i6QfYJvKF5F6NOqcqHPfOpVky/G7N9zaFByJtZWITFLf6', 'Pizza Roma', '02165556677', 'restaurant'),
+(7, 'kurye_ali', 'ali.kurye@ornek.com', '$2y$10$R1QqQ4K8i6QfYJvKF5F6NOqcqHPfOpVky/G7N9zaFByJtZWITFLf6', 'Ali Kaya', '05554445566', 'courier'),
+(8, 'kurye_veli', 'veli.kurye@ornek.com', '$2y$10$R1QqQ4K8i6QfYJvKF5F6NOqcqHPfOpVky/G7N9zaFByJtZWITFLf6', 'Veli Demir', '05555556677', 'courier'),
+(9, 'kurye_can', 'can.kurye@ornek.com', '$2y$10$R1QqQ4K8i6QfYJvKF5F6NOqcqHPfOpVky/G7N9zaFByJtZWITFLf6', 'Can Öz', '05556667788', 'courier'),
+(10, 'admin_mustafa', 'mustafaguresir@gmail.com', '$2y$10$R1QqQ4K8i6QfYJvKF5F6NOqcqHPfOpVky/G7N9zaFByJtZWITFLf6', 'Mustafa Güreşir', '05557778899', 'admin')
+ON DUPLICATE KEY UPDATE full_name = VALUES(full_name), email = VALUES(email), password_hash = VALUES(password_hash);
 
 -- 2. Restoranlar (7 Kadıköy Partner Restoranı — bin/seed.php & data.js ile 1:1 Hizalı)
 INSERT INTO restaurants (id, user_id, name, location_x, location_y, latitude, longitude, neighborhood, phone, is_active) VALUES
@@ -109,3 +109,11 @@ ON DUPLICATE KEY UPDATE address_desc = VALUES(address_desc);
 
 INSERT INTO user_wallets (user_id, wallet_points) VALUES (1, 145)
 ON DUPLICATE KEY UPDATE wallet_points = VALUES(wallet_points);
+
+-- 10. Başlangıç Denetim Kayıtları (Audit Log)
+INSERT INTO order_status_log (id, order_id, previous_status, new_status, changed_by_user_id, actor_label, comment) VALUES
+(1, 4, 'yolda', 'Sipariş Teslim Edildi', 9, 'Can Yıldız (Kurye)', 'Sipariş #4 — Lezzet Kebap Salonu • 480.00 ₺'),
+(2, 3, 'hazir', 'Durum Geçişi: yolda', 7, 'Ali Kaya (Kurye)', 'Sipariş #3 — Pizza Roma • 280.00 ₺'),
+(3, 2, 'alindi', 'Durum Geçişi: hazirlaniyor', 5, 'Burger Lab (Mutfak)', 'Sipariş #2 — 345.00 ₺'),
+(4, 1, NULL, 'Yeni Sipariş Oluşturuldu', 1, 'Ahmet Yılmaz (Müşteri)', 'Sipariş #1 — Lezzet Kebap Salonu • 380.00 ₺ (Kurye: Veli Demir)')
+ON DUPLICATE KEY UPDATE comment = VALUES(comment);

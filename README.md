@@ -1,17 +1,18 @@
 # Cravelo — Yemek Sipariş ve Akıllı Kurye Atama Sistemi
-## Aşama 2: Veritabanısız Çalışan Prototip (Saf PHP 8.2+ MVC)
+## Aşama 3: MySQL/MariaDB PDO Üretim Sürümü + JSON Geriye Dönük Destek (Saf PHP 8.2+ MVC)
 
 [![PHP Version](https://img.shields.io/badge/PHP-8.2%2B-777BB4?logo=php&logoColor=white)](https://php.net)
+[![Database](https://img.shields.io/badge/MySQL%208.0%20%7C%20MariaDB-PDO%20%2B%20JSON-4479A1?logo=mysql&logoColor=white)](database/schema.sql)
 [![PSR-4](https://img.shields.io/badge/Autoload-PSR--4-blue)](https://www.php-fig.org/psr/psr-4/)
 [![PSR-12](https://img.shields.io/badge/Style-PSR--12-brightgreen)](https://www.php-fig.org/psr/psr-12/)
 [![Architecture](https://img.shields.io/badge/Architecture-Pure%20MVC-orange)](#-mimari-ve-katman-sorumlulukları)
 [![Server](https://img.shields.io/badge/Server-XAMPP%20%7C%20WAMP%20%7C%20PHP%20CLI-success)](#-kurulum-ve-çalıştırma-seçenekleri)
-[![Tests](https://img.shields.io/badge/Tests-360%20Passing-green)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-368%20Passing-green)](tests/)
 [![PHPStan](https://img.shields.io/badge/PHPStan-Level%205%20%E2%80%94%200%20Errors-brightgreen)](phpstan.neon)
 
-Modern, akıllı, katmanlı mimariye sahip ve **Aşama 2 (Veritabanısız Çalışan Prototip)** şartnamesine %100 uyumlu PHP web prototipi.
+Modern, katmanlı mimariye sahip **Aşama 3 (MySQL/MariaDB PDO İlişkisel Sürüm)** şartnamesine %100 uyumlu saf PHP 8.2+ web uygulaması.
 
-Bu proje; bir veritabanı sunucusuna (MySQL/SQLite) bağlanmadan çalışmakta, tüm kalıcı verilerini `storage/` klasöründeki JSON dosyalarında `flock(LOCK_EX)` dosya kilidi ve geçici dosya (`.tmp`) atomik takasıyla güvenle saklamaktadır.
+Bu proje `.env` yapılandırmasıyla **MySQL 8.0 / MariaDB** üzerinde **11 tablolu 3NF InnoDB şeması**, **PDO Transaction (`beginTransaction`/`commit`/`rollBack`)**, **Native Prepared Statements (`EMULATE_PREPARES=false`)** ve çoklu **SQL JOIN** sorgularıyla çalışır; `.env` dosyası olmadığında (`DB_DRIVER=json`) geriye dönük uyumluluk için `storage/*.json` (`flock(LOCK_EX)` + `.tmp` atomik `rename()`) deposuyla kesintisiz çalışmaya devam eder.
 
 ---
 
@@ -21,75 +22,101 @@ Bu proje; bir veritabanı sunucusuna (MySQL/SQLite) bağlanmadan çalışmakta, 
 
 ---
 
-## 📌 Aşama 2 Şartname Kriterleri ve Projedeki Karşılıkları
+## 📌 Aşama 3 Şartname Kriterleri ve Projedeki Karşılıkları
 
-| Şartname Kriteri | Beklenen Gereksinim | Cravelo Prototipindeki Karşılığı |
+| Şartname Kriteri | Beklenen Gereksinim | Cravelo Sistemindeki Karşılığı |
 |---|---|---|
-| **PHP Sürümü** | PHP 8.2 veya üzeri | PHP 8.2+ Typed Properties, Enums (`OrderStatus`, `CourierStatus`, `UserRole`) |
-| **Paket & Standartlar** | Composer, PSR-4 otomatik yükleme, PSR-12, namespace | `composer.json`, `App\` namespace, PSR-4 uyumlu dizin yapısı |
-| **Framework Yasağı** | Laravel/Symfony yok, saf PHP | Saf PHP ile sıfırdan geliştirilen MVC altyapısı |
-| **Giriş Noktası & Katmanlar** | Tek giriş noktası (Front Controller), Router, Controller, Service, Repository, View ayrımı | `public/index.php`, `src/Core/*`, `src/Controller/*`, `src/Service/*`, `src/Repository/*`, `views/*` |
-| **Veri Saklama (Aşama 2)** | MySQL/SQLite YOK; `storage/` altındaki JSON dosyaları | `storage/users.json`, `restaurants.json`, `menu_items.json`, `couriers.json`, `orders.json` |
-| **Dosya Kilidi (`flock`)** | Eşzamanlı yazma riskine karşı `flock(LOCK_EX)` ve `.tmp` atomik dosya değişimi | `src/Storage/JsonStorageHelper.php` |
-| **Başlangıç Verisi (Seeder)** | `bin/seed.php` CLI başlangıç veri yükleme betiği | `bin/seed.php` (10 kullanıcı, 7 restoran, 27 menü ürünü, 4 kurye, 4 sipariş — ön yüzle 1:1 hizalı) |
-| **Auth & PRG Akışı** | Kayıt, giriş, çıkış (`password_hash`), POST-Redirect-GET (PRG), flash mesajlar, CSRF, IDOR engeli | `AuthService.php`, `AuthController.php`, `Session::setFlash()`, `_csrf_token`, HTTP 303 Redirect |
+| **Ortam & PHP Sürümü** | PHP 8.2+ (`pdo_mysql`, `mbstring`), Composer, PSR-4, PSR-12 | `composer.json`, `composer.lock`, `App\` namespace, Enumlar (`OrderStatus`, `CourierStatus`, `UserRole`) |
+| **Framework Yasağı** | Laravel/Symfony yok, saf PHP | Saf PHP ile sıfırdan geliştirilen Front Controller & katmanlı MVC |
+| **Giriş Noktası & Katmanlar** | Front Controller → Router → Controller → Service → Repository → Model/DB | `public/index.php`, `src/Core/*`, `src/Controller/*`, `src/Service/*`, `src/Repository/RepositoryFactory.php` |
+| **Veritabanı (MySQL / MariaDB)** | 3NF ilişkisel şema, sıralı migration, seed betikleri & `.env` ayarı | **11 Tablolu InnoDB Şema** (`database/schema.sql`), `database/migrations/001..003`, `database/seed.sql`, `bin/migrate.php`, `bin/seed_db.php`, `.env.example` |
+| **PDO Transaction & JOIN** | Atomik sipariş kaydı, koşullu UPDATE yarış koruması ve çoklu JOIN | `src/Repository/MySql/MySqlOrderRepository.php` (`saveWithTransaction`, `getOrderWithDetails`, `updateStatusConditional`, `getDailyReport`) |
+| **Geriye Dönük JSON Kilidi** | `DB_DRIVER=json` modunda eşzamanlı yazma koruması (`flock` + `.tmp`) | `src/Storage/JsonStorageHelper.php` & `src/Repository/Json/*` |
+| **Başlangıç Verisi (Seeder)** | Temel iş akışlarını ve 4 rolü gösteren tekrarlanabilir tohum verisi | `bin/seed_db.php` / `database/seed.sql` & `bin/seed.php` (10 kullanıcı, 7 restoran, 27 menü ürünü, 4 kurye, 4 sipariş, 3 yorum, 1 mesaj, 3 adres) |
+| **Auth, CSRF & IDOR** | Kayıt, giriş, çıkış (`password_hash`), PRG (HTTP 303), CSRF, IDOR `403` | `AuthService.php`, `AuthController.php`, `Session.php`, `OrderService::assertSessionUserCanAccessOrder()` |
 | **Çekirdek Problem** | Sipariş durum makinesi (State Pattern) ve Haversine kurye puanlama optimizasyonu | `OrderStateMachineService.php`, `ScoreBasedAssignmentStrategy.php`, `OrderService.php` |
-| **Birim Testler & Statik Analiz** | `vendor/bin/phpunit` (en az 10 test, InMemory depolar, sınır durumları) ve PHPStan | **54 PHPUnit 11 Testi (247 Assertion)** + **PHPStan Seviye 5 (0 Hata)** + 306 Ek Otomatik Test |
+| **Testler & Statik Analiz** | `vendor/bin/phpunit` (PDO + JSON + InMemory), eşzamanlılık ve PHPStan Seviye 5 | **62 PHPUnit 11 Testi (303 Assertion)** + **PHPStan Seviye 5 (0 Hata)** + **306 Ek Test (Toplam 368/368)** |
 | **Kısmi Yenileme (AJAX)** | Sayfa yenilemeden JSON ile arayüz parçasını güncelleme + HTTP hata yönetimi | `craveloApiFetch()` (`/api/order-status`, `/api/kds-orders`, `/api/courier-tasks`) & hata toast bildirimi |
-| **XAMPP / WAMP Uyumu** | Alt klasörde ve Apache `mod_rewrite` ile çalışabilme | Kök ve public `.htaccess`, dinamik `Request::detectBasePath()` |
-| **Zorunlu Dokümanlar** | `docs/izlenebilirlik.md`, `docs/ai-gunlugu.md`, `docs/surec-raporu.md` | `docs/` altında eksiksiz mevcut |
+| **XAMPP / WAMP Uyumu** | Alt klasörde ve Apache `mod_rewrite` ile çalışabilme | Kök ve `public/.htaccess`, dinamik `Request::detectBasePath()` |
+| **Zorunlu Belgeler (`docs/`)** | SRS, Tasarım+ER, İzlenebilirlik, Test Raporu, Güvenlik, AI Günlüğü, Süreç Raporu | `docs/srs.md`, `tasarim.md`, `izlenebilirlik.md`, `test-raporu.md`, `guvenlik.md`, `ai-gunlugu.md`, `surec-raporu.md` |
 
 ---
 
 ## 🚀 Kurulum ve Çalıştırma Seçenekleri
 
-Uygulama hem **XAMPP / WAMP** Apache web sunucularında hem de **PHP Dahili Sunucusunda** sıfır konfigürasyonla çalışacak şekilde tasarlanmıştır.
-
-### Seçenek A: XAMPP / WAMP ile Çalıştırma (Önerilen)
-
-Projeyi XAMPP veya WAMP dizinine taşımak zorunda kalmadan doğrudan çalıştırmak için hazır sihirbazlarımızı kullanabilirsiniz:
-* **XAMPP için:** `XAMPP_PROJEYI_BAGLA.bat` dosyasına çift tıklayın (otomatik sembolik bağlantı oluşturur, Control Panel'i ve tarayıcıyı açar).
-* **WAMP için:** `WAMP_PROJEYI_BAGLA.bat` dosyasına çift tıklayın (otomatik sembolik bağlantı oluşturur, WampServer'ı ve tarayıcıyı açar).
-
-**Manuel Kurulum:**
-1. **Projeyi Web Dizinine Yerleştirin (veya Junction Oluşturun):**
-   * **XAMPP için:** `C:\xampp\htdocs\yemek-kurye-sistemi`
-   * **WAMP için:** `C:\wamp64\www\yemek-kurye-sistemi`
-
-2. **Apache Sunucusunu Başlatın:**
-   * XAMPP Control Panel'den veya WampServer'dan **Apache** servisini başlatın (`mod_rewrite` ve `AllowOverride All` etkindir).
-
-3. **Tarayıcınızda Açın:**
-   👉 **`http://localhost/yemek-kurye-sistemi/`**
-   * *Giriş Ekranı (PRG):* 👉 **`http://localhost/yemek-kurye-sistemi/login`**
-
-*(Önemli Not: XAMPP ve WAMP ikisi de varsayılan olarak Port 80'i kullandığından aynı anda ikisinin de Apache servisi açılamaz; birini çalıştırırken diğerini durdurunuz).*
+### Gereken Ortam ve Sürümler
+* **PHP:** `8.2` veya üzeri (`pdo`, `pdo_mysql`, `mbstring`, `json` eklentileri aktif)
+* **Veritabanı:** MySQL `8.0+` veya MariaDB `10.4+` (İsteğe bağlı sıfır-kurulum modu için `DB_DRIVER=json` desteklenir)
+* **Bağımlılık Yönetimi:** Composer v2 (`composer.json` ve `composer.lock`)
+* **Opsiyonel Test Araçları:** Python `3.10+`, Node.js `18+`
 
 ---
 
-### Seçenek B: PHP Dahili Web Sunucusu ile Çalıştırma (CLI)
+### Adım 1: Bağımlılıkları ve Ortam Ayarlarını (`.env`) Hazırlama
 
-1. Proje kök dizininde terminal açın:
-   ```bash
-   composer install
-   php bin/seed.php
-   ```
+> ⚠️ **Güvenlik Notu:** Depoda gerçek parola barındırılmaz; `.env.example` şablonunu kopyalayıp kendi yerel MySQL/MariaDB bilgilerinizi giriniz (`.env` dosyası `.gitignore` ile korunur).
 
-2. Sunucuyu başlatın:
-   ```bash
-   php -S localhost:8000 -t public
-   ```
+```bash
+# 1. PHP bağımlılıklarını yükleyin
+composer install
 
-3. Tarayıcınızda açın:
-   👉 **`http://localhost:8000`**
-   * *Giriş Ekranı (PRG):* 👉 **`http://localhost:8000/login`**
+# 2. Ortam ayar şablonunu kopyalayın ve parolanızı yazın
+cp .env.example .env
+# (Windows PowerShell: Copy-Item .env.example .env)
+```
+
+`.env` içindeki örnek alanlar:
+```ini
+DB_DRIVER=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_NAME=cravelo
+DB_USER=root
+DB_PASS=your_mysql_password_here
+DB_CHARSET=utf8mb4
+```
 
 ---
 
-### Seçenek C: Windows Hızlı Başlatıcı (Çift Tıklama)
+### Adım 2: Veritabanı Şeması, Migration ve Örnek Veri (Seed) Yükleme Sırası
 
-Windows ortamında kurulu PHP veya Python algılanarak sunucuyu ve tarayıcıyı tek tıkla açan toplu iş dosyasını çalıştırabilirsiniz:
-* 👉 **`BASLAT.bat`** dosyasına çift tıklayın.
+**Yöntem A — CLI Otomasyon Betikleriyle (Önerilen ve Tekrarlanabilir):**
+```bash
+# 1. Veritabanını otomatik oluşturur ve database/migrations/ altındaki 001..003 dosyalarını sırayla uygular
+php bin/migrate.php
+
+# 2. Tüm 11 tabloya örnek veri yükler (--fresh önce tabloları temizleyip idempotent tekrarlar)
+php bin/seed_db.php --fresh
+
+# (Opsiyonel) JSON yedek modunu da tazelemek isterseniz:
+php bin/seed.php
+```
+
+**Yöntem B — Doğrudan `mysql` İstemcisi veya phpMyAdmin ile Sıralı Çalıştırma:**
+1. Şema dosyası (11 tablo + indeksler): `database/schema.sql` — *Alternatif olarak artımlı migration sırası:*
+   1. `database/migrations/001_create_core_tables.sql` (7 çekirdek tablo + `schema_migrations`)
+   2. `database/migrations/002_create_platform_feature_tables.sql` (`reviews`, `order_messages`, `user_addresses`, `user_wallets`)
+   3. `database/migrations/003_add_reporting_and_dispatch_indexes.sql` (raporlama ve kurye indeksleri)
+2. Örnek veri: `database/seed.sql`
+
+---
+
+### Adım 3: Uygulamayı Başlatma Seçenekleri
+
+#### Seçenek A: PHP Dahili Web Sunucusu ile Çalıştırma (CLI)
+```bash
+php -S localhost:8000 -t public
+```
+*(Gömülü Windows PHP kullanıyorsanız eklentilerle başlatın: `.\php\php.exe -d extension_dir=php/ext -d extension=pdo_mysql -d extension=mbstring -S localhost:8000 -t public`)*  
+Tarayıcıda açın: 👉 **`http://localhost:8000`** | Giriş: **`http://localhost:8000/login`**
+
+#### Seçenek B: XAMPP / WAMP ile Çalıştırma
+* **Otomatik Sihirbazlar:** `XAMPP_PROJEYI_BAGLA.bat` veya `WAMP_PROJEYI_BAGLA.bat`
+* **Manuel Kurulum:** Projeyi `C:\xampp\htdocs\yemek-kurye-sistemi` veya `C:\wamp64\www\yemek-kurye-sistemi` yoluna koyup Apache'yi başlatın:  
+  👉 **`http://localhost/yemek-kurye-sistemi/`** | Giriş: **`http://localhost/yemek-kurye-sistemi/login`**
+
+#### Seçenek C: Windows Çift Tıklama Başlatıcı
+* 👉 **`BASLAT.bat`** dosyasına çift tıklayarak sunucuyu ve tarayıcıyı tek tıkla açabilirsiniz.
 
 ---
 
@@ -118,107 +145,73 @@ Uygulama, sorumlulukların birbirinden kesin sınırlarla ayrıldığı saf MVC 
 
 ```text
 yemek-kurye-sistemi/
+├── .env.example                     # Doldurulabilir MySQL/MariaDB ortam ayar şablonu
 ├── bin/
-│   └── seed.php                     # CLI Başlangıç veri yükleme betiği
-├── composer.json                    # PSR-4 otomatik yükleme ve test/phpstan betikleri
+│   ├── migrate.php                  # CLI artımlı SQL migration çalıştırıcı (001..003)
+│   ├── seed_db.php                  # CLI MySQL/MariaDB ilişkisel örnek veri yükleyici
+│   └── seed.php                     # CLI JSON yedek deposu veri yükleyici
+├── composer.json & composer.lock    # PSR-4 otomatik yükleme, PHPUnit 11 & PHPStan
 ├── phpunit.xml                      # PHPUnit 11 test süiti yapılandırması
 ├── phpstan.neon                     # PHPStan Seviye 5 statik analiz yapılandırması
-├── Cravelo_Asama2_Sunum.pptx        # Akademik jüri savunma sunumu
-├── docs/                            # Resmi aşama belgeleri
-│   ├── izlenebilirlik.md            # Gereksinim - Test eşleştirme matrisi
-│   ├── ai-gunlugu.md                # Yapay zekâ kullanım günlüğü (Hata vakaları dahil)
-│   ├── surec-raporu.md              # 2-4 sayfalık resmi Aşama 2 akademik süreç raporu
-│   ├── srs.md                       # Yazılım gereksinim şartnamesi
-│   └── tasarim.md                   # 8 bölümlük Aşama 1 mimari tasarım dokümanı
-├── storage/                         # Aşama 2 JSON Veritabanı (flock korumalı)
-│   ├── users.json                   # 10 kullanıcı ve Bcrypt parolaları
-│   ├── restaurants.json             # 7 restoran ve sabit Kadıköy koordinatları
-│   ├── menu_items.json              # 27 tohumlanmış menü ürünü, kategoriler ve fiyatlar (data.js ile 1:1)
-│   ├── couriers.json                # 4 kurye, sabit konumlar ve iş yükleri
-│   └── orders.json                  # 4 başlangıç siparişi ve yaşam döngüsü verileri
+├── database/
+│   ├── schema.sql                   # 11 tablolu 3NF InnoDB tam veritabanı şeması + indeksler
+│   ├── seed.sql                     # 10 kullanıcı ('hash123' Bcrypt), 7 restoran, 27 ürün
+│   └── migrations/
+│       ├── 001_create_core_tables.sql
+│       ├── 002_create_platform_feature_tables.sql
+│       └── 003_add_reporting_and_dispatch_indexes.sql
+├── docs/                            # Resmi aşama ve teslim belgeleri
+│   ├── srs.md                       # Yazılım gereksinim şartnamesi (IEEE 830)
+│   ├── tasarim.md                   # Mimari tasarım & 11 tablolu güncel ER diyagramı
+│   ├── izlenebilirlik.md            # Gereksinim - Test eşleştirme & mutasyon deneyleri
+│   ├── test-raporu.md               # Test senaryoları, eşzamanlılık kanıtları & çapraz hatalar
+│   ├── guvenlik.md                  # PDO/Auth/CSRF/IDOR güvenlik kontrol listesi
+│   ├── ai-gunlugu.md                # Yapay zekâ kullanım günlüğü (kabul/değişiklik/ret)
+│   └── surec-raporu.md              # Resmi süreç raporu & JSON -> MySQL geçiş özeti
+├── storage/                         # DB_DRIVER=json yedeği (flock korumalı JSON dosyaları)
 ├── src/
-│   ├── Core/                        # MVC Çekirdeği
-│   │   ├── Controller.php           # Soyut temel kontrolcü sınıfı
-│   │   ├── Request.php              # Dinamik Base Path (XAMPP/WAMP), HTTP metodları
-│   │   ├── Response.php             # JSON, HTML ve 303 Redirect yanıtları
-│   │   ├── Router.php               # Parametrik Regex rota motoru & güvenli 500 handler
-│   │   ├── Session.php              # Flash mesajlar, eski form girdileri (old input), CSRF
-│   │   └── View.php                 # Layout destekli güvenli şablon render motoru
-│   ├── Exception/                   # Domain İstisnaları
-│   │   ├── InvalidOrderTransitionException.php # Durum makinesi ihlali (DomainException alt sınıfı)
-│   │   └── NoAvailableCourierException.php     # Boş kurye havuzu istisnası (RuntimeException)
-│   ├── Controller/                  # İstek yönlendirme ve HTTP yanıt kontrolü
-│   │   ├── AuthController.php       # Login (PRG + CSRF), Register (PRG + CSRF), Logout
-│   │   ├── HomeController.php       # Kimlik denetimli rol bazlı ana gösterge paneli
-│   │   ├── OrderController.php      # OrderService delegasyonu, PRG sipariş & IDOR koruma
-│   │   └── ApiController.php        # Tek giriş noktalı AJAX kısmi yenileme uç noktaları
-│   ├── Service/                     # Çekirdek İş Kuralları ve Domain Mantığı
-│   │   ├── OrderService.php         # Sipariş yaşam döngüsü, KDS, kurye görev, ciro & IDOR orkestratörü
-│   │   ├── OrderStateMachineService.php # Durum makinesi çekirdeği (State Pattern)
-│   │   ├── CourierAssignmentService.php # Haversine mesafe ve puanlama algoritması
-│   │   ├── HaversineDistanceService.php # R = 6371 km küresel mesafe hesabı
-│   │   ├── AuthService.php          # password_hash, yetkilendirme ve IDOR denetimi
-│   │   ├── Courier/                 # Strategy Pattern (ScoreBasedAssignmentStrategy)
-│   │   └── State/                   # State Pattern somut durum sınıfları (6 durum)
-│   ├── Repository/                  # Veri Erişim Soyutlama Katmanı (DIP)
-│   │   ├── *RepositoryInterface.php # Repository arayüzleri
-│   │   ├── Json/                    # Aşama 2 JSON veri depoları
-│   │   └── InMemory/                # PHPUnit testleri için bellek içi sahte depolar
-│   ├── Model/                       # Saf Varlıklar (Order, User, Courier, Restaurant vb.)
-│   ├── Enum/                        # Tip güvenli PHP 8.2+ Enumlar (OrderStatus, UserRole)
-│   └── Storage/
-│       └── JsonStorageHelper.php    # flock(LOCK_EX) dosya kilidi ve .tmp atomik yazım
-├── views/                           # Arayüz Şablonları (Views)
-│   ├── layouts/
-│   │   ├── main.php                 # Genel navigasyon ve arayüz iskeleti
-│   │   └── auth.php                 # Kimlik doğrulama kart iskeleti
-│   ├── auth/
-│   │   ├── login.php                # Bootstrap giriş formu (Old input & Flash mesajlar)
-│   │   └── register.php             # Bootstrap kayıt formu (Doğrulama hata kutuları)
-│   ├── dashboard/
-│   │   └── index.php                # Çok rollü ana gösterge ve harita paneli
-│   └── errors/
-│       ├── 403.php                  # Yetkisiz erişim güvenli hata ekranı
-│       ├── 404.php                  # Sayfa bulunamadı hata ekranı
-│       └── 500.php                  # Sunucu hatası güvenli ekranı (İç bilgi sızdırmaz)
-├── public/                          # Web Kök Dizini (Tek Giriş Noktası)
-│   ├── .htaccess                    # Apache Front Controller yönlendirme kuralları
-│   ├── index.php                    # Front Controller (Tüm isteklerin giriş kapısı)
-│   ├── index.html & login.html      # İstemci tarafı zengin SPA arayüzü
-│   ├── css/                         # Stil dosyaları
-│   └── js/                          # Harita motoru, KDS ve AJAX takip betikleri
-└── tests/                           # Test Süitleri (Toplam 360 Test + PHPStan Seviye 5)
-    ├── Unit/                        # 54 Adet PHPUnit 11 Birim Testi (8 Sınıf, 247 Assertion)
-    ├── run_tests.php                # 20 Adet Bağımsız PHP Çekirdek Kural Testi
-    ├── test_architectural_flows.php # 12 Adet Bağımsız PHP Mimari Akış Testi
-    ├── test_architectural_flows.py  # 31 Adet Python PRG, BasePath ve flock Testi
-    ├── run_all_cmd_tests.py         # 20 Adet Python Çekirdek Şartname Testi
-    ├── verify_system.py             # 8 Adet Python Sistem Doğrulama Testi
-    ├── test_burger_hero_scrollytelling.js # 58 Adet Scrollytelling & Hero Testi
-    ├── test_landing_and_auth_gate.js      # 35 Adet Karşılama & Auth Gate Testi
-    ├── test_address_and_restaurant.js     # 31 Adet Adres ve KDS Testi
-    ├── test_comprehensive_improvements.js # 42 Adet Rol İzolasyonu ve HUD Testi
-    ├── test_login_and_registration.js     # 24 Adet Giriş ve Kayıt Doğrulama Testi
-    └── test_deep_audit_fixes.js           # 10 Adet Derin Denetim Regresyon Testi
+│   ├── Core/                        # MVC Çekirdeği (Controller, Request, Response, Router, Session, View)
+│   ├── Database/                    # DatabaseConfig & PDO DatabaseConnection
+│   ├── Exception/                   # Domain istisnaları
+│   ├── Controller/                  # AuthController, HomeController, OrderController, ApiController
+│   ├── Service/                     # OrderService, PlatformFeatureService, State/*, Courier/*, Haversine
+│   ├── Repository/                  # Arayüzler + RepositoryFactory
+│   │   ├── MySql/                   # Aşama 3 PDO MySQL/MariaDB depoları (5 sınıf)
+│   │   ├── Json/                    # Geriye dönük JSON depoları (5 sınıf)
+│   │   └── InMemory/                # Birim testleri için bellek içi depolar
+│   ├── Model/                       # Saf Domain varlıkları (Order, User, Courier, Restaurant vb.)
+│   ├── Enum/                        # PHP 8.2+ Enumlar (OrderStatus, UserRole, CourierStatus)
+│   └── Storage/                     # JsonStorageHelper (flock LOCK_EX + .tmp atomik takas)
+├── views/                           # Bootstrap/Cravelo PHP şablonları (auth/, dashboard/, layouts/, errors/)
+├── public/                          # Tek giriş noktalı web kök dizini (index.php, css/, js/, img/)
+└── tests/                           # Toplam 368 Otomatik Test + PHPStan Seviye 5
+    ├── Unit/                        # 62 PHPUnit 11 Testi (9 Sınıf, 303 Assertion — PDO & InMemory)
+    ├── run_tests.php                # 20 Bağımsız PHP Çekirdek Kural Testi
+    ├── test_architectural_flows.php # 12 Bağımsız PHP Mimari Akış Testi
+    ├── test_architectural_flows.py  # 31 Python PRG, BasePath ve flock Testi
+    ├── run_all_cmd_tests.py         # 20 Python Çekirdek Şartname Testi
+    ├── verify_system.py             # 8 Python Sistem Doğrulama Testi
+    └── *.js                         # 7 Node.js Arayüz, Scrollytelling, RBAC & SQL Test Paketi (215 Test)
 ```
 
 ---
 
 ## 🧪 Test Süitlerini ve Statik Analizi Çalıştırma
 
-Projede şartnamenin tüm kurallarını, sınır değerlerini, statik tip güvenliğini ve mutasyon deneylerini doğrulayan **360 otomatik test** mevcuttur:
+Projede şartnamenin tüm kurallarını, PDO transaction/JOIN bütünlüğünü, statik tip güvenliğini ve eşzamanlılık kilitlemesini doğrulayan **368 otomatik test** mevcuttur:
 
-### 1. PHPUnit 11 Birim Testleri (54 Test, 247 Assertion) & PHPStan (Seviye 5 — 0 Hata)
-Bellek içi sahte repository sınıflarıyla (`InMemory*Repository`) diske bağımlı olmadan çalışır:
+### 1. PHPUnit 11 Birim & PDO Testleri (62 Test, 303 Assertion) & PHPStan (Seviye 5 — 0 Hata)
 ```bash
+# PHPUnit (JSON, InMemory & PDO SQLite :memory: testleri)
 vendor/bin/phpunit
-vendor/bin/phpstan analyse
-# veya Composer kısayolları:
-composer test
-composer phpstan
-# veya bağımsız PHP koşucuları (32 Test):
-php tests/run_tests.php
-php tests/test_architectural_flows.php
+# Gömülü Windows PHP ile:
+.\php\php.exe -d extension_dir=php/ext -d extension=mbstring -d extension=pdo_mysql -d extension=pdo_sqlite vendor/bin/phpunit
+
+# Canlı MySQL sunucusu üzerinde PDO entegrasyon testlerini koşmak için (.env veya ortam değişkenleriyle):
+DB_TEST_MYSQL=1 vendor/bin/phpunit tests/Unit/PdoMySqlRepositoriesTest.php
+
+# PHPStan Seviye 5 (0 Hata)
+vendor/bin/phpstan analyse --memory-limit=512M --no-progress
 ```
 
 ### 2. Python Mimari, Şartname ve Sistem Doğrulama Testleri (59 Test)
@@ -247,13 +240,17 @@ node tests/test_platform_features.js            # 15 Test
 
 ## 📑 Teslim Edilen Zorunlu Dokümanlar
 
-1. **İzlenebilirlik Matrisi:** [`docs/izlenebilirlik.md`](docs/izlenebilirlik.md)  
-   *Aşama 1 kullanıcı hikâyeleri (US-01..04) ve fonksiyonel gereksinimler (FR-01..16) ile test metotlarının birebir eşleştirmesi ve mutasyon testi deney sonuçları.*
-2. **Yapay Zekâ Günlüğü:** [`docs/ai-gunlugu.md`](docs/ai-gunlugu.md)  
-   *Yapay zekânın önerdiği SQLite veritabanı ve XAMPP alt dizin yolu hatalarının Mustafa Güreşir tarafından nasıl fark edilip düzeltildiğinin somut kayıtları.*
-3. **Süreç Raporu:** [`docs/surec-raporu.md`](docs/surec-raporu.md)  
-   *2–4 sayfalık akademik formatta; haftalık geliştirme özeti, mimari tasarım kararları, PHPStan Seviye 5 sonucu, eleştirmen geri bildirimleri ve Aşama 3 MySQL geçiş analizi.*
-4. **Yazılım Gereksinim Şartnamesi (SRS):** [`docs/srs.md`](docs/srs.md)  
-   *Aşama 1 resmi gereksinim dokümanı.*
-5. **Mimari Tasarım Dokümanı:** [`docs/tasarim.md`](docs/tasarim.md)  
-   *Aşama 1 sekiz bölümlük detaylı mimari tasarım belgesi (Aşama 2 JSON/Cravelo geçiş notuyla senkronize).*
+1. **Yazılım Gereksinim Şartnamesi (SRS):** [`docs/srs.md`](docs/srs.md)  
+   *IEEE 830 standardında kullanıcı hikâyeleri, fonksiyonel/fonksiyonel olmayan gereksinimler ve risk planı.*
+2. **Mimari Tasarım Dokümanı & ER Diyagramı:** [`docs/tasarim.md`](docs/tasarim.md)  
+   *Katman şeması, sınıf/sıralama diyagramları ve `database/schema.sql` ile 1:1 uyumlu 11 tablolu 3NF ER diyagramı.*
+3. **İzlenebilirlik Matrisi:** [`docs/izlenebilirlik.md`](docs/izlenebilirlik.md)  
+   *Kullanıcı hikâyeleri (US-01..04) ve FR-01..16 ile 368 test + mutasyon deneylerinin birebir eşleştirmesi.*
+4. **Kapsamlı Test ve Eşzamanlılık Raporu:** [`docs/test-raporu.md`](docs/test-raporu.md)  
+   *Denenen senaryolar (beklenen vs. gerçekleşen), çapraz testte bulunan hatalar/düzeltmeler, PDO/`flock` yarış durumu denemeleri ve bilinen sınırlar.*
+5. **Güvenlik Kontrol Listesi:** [`docs/guvenlik.md`](docs/guvenlik.md)  
+   *PDO Prepared Statements, Bcrypt, CSRF, XSS, IDOR `403`, RBAC ve `.env` gizli bilgi denetimi.*
+6. **Yapay Zekâ Günlüğü:** [`docs/ai-gunlugu.md`](docs/ai-gunlugu.md)  
+   *Kabul edilen, değiştirilen veya reddedilen yapay zekâ önerileri ve mühendislik gerekçeleri.*
+7. **Süreç Raporu:** [`docs/surec-raporu.md`](docs/surec-raporu.md)  
+   *Aşama 3 çalışma özeti, JSON'dan MySQL/PDO'ya geçiş kararları, karşılaşılan sorunlar ve bireysel katkı kaydı.*

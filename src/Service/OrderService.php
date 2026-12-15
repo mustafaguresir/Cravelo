@@ -15,12 +15,14 @@ use App\Model\Restaurant;
 use App\Model\User;
 use App\Repository\CourierRepositoryInterface;
 use App\Repository\OrderRepositoryInterface;
+use App\Repository\PlatformDataRepositoryInterface;
+use App\Repository\RepositoryFactory;
 use App\Repository\RestaurantRepositoryInterface;
 use App\Repository\UserRepositoryInterface;
-use App\Repository\Json\JsonCourierRepository;
 use App\Repository\Json\JsonOrderRepository;
-use App\Repository\Json\JsonRestaurantRepository;
-use App\Repository\Json\JsonUserRepository;
+use App\Repository\Json\JsonPlatformDataRepository;
+use App\Repository\MySql\MySqlOrderRepository;
+use App\Repository\MySql\MySqlPlatformDataRepository;
 use App\Service\Courier\ScoreBasedAssignmentStrategy;
 use App\Storage\JsonStorageHelper;
 use InvalidArgumentException;
@@ -53,11 +55,11 @@ final class OrderService
     private RestaurantRepositoryInterface $restaurantRepo;
     private CourierRepositoryInterface $courierRepo;
     private UserRepositoryInterface $userRepo;
+    private ?PlatformDataRepositoryInterface $platformDataRepo;
     private OrderStateMachineService $stateMachine;
     private CourierAssignmentService $assignmentService;
     private AuthService $authService;
     private bool $useFileStorage;
-    private string $auditLogFile;
     private string $dispatchLockFile;
 
     public function __construct(
@@ -69,17 +71,29 @@ final class OrderService
         ?CourierAssignmentService $assignmentService = null,
         ?AuthService $authService = null,
         ?string $auditLogFile = null,
-        ?string $dispatchLockFile = null
+        ?string $dispatchLockFile = null,
+        ?PlatformDataRepositoryInterface $platformDataRepo = null
     ) {
-        $this->orderRepo = $orderRepo ?? new JsonOrderRepository();
-        $this->restaurantRepo = $restaurantRepo ?? new JsonRestaurantRepository();
-        $this->courierRepo = $courierRepo ?? new JsonCourierRepository();
-        $this->userRepo = $userRepo ?? new JsonUserRepository();
+        $this->orderRepo = $orderRepo ?? RepositoryFactory::orderRepository();
+        $this->restaurantRepo = $restaurantRepo ?? RepositoryFactory::restaurantRepository();
+        $this->courierRepo = $courierRepo ?? RepositoryFactory::courierRepository();
+        $this->userRepo = $userRepo ?? RepositoryFactory::userRepository();
         $this->stateMachine = $stateMachine ?? new OrderStateMachineService($this->orderRepo);
         $this->useFileStorage = ($this->orderRepo instanceof JsonOrderRepository) || $auditLogFile !== null || $dispatchLockFile !== null;
         $storageDir = dirname(__DIR__, 2) . '/storage';
-        $this->auditLogFile = $auditLogFile ?? ($storageDir . '/audit_logs.json');
         $this->dispatchLockFile = $dispatchLockFile ?? ($storageDir . '/dispatch.lock');
+
+        if ($platformDataRepo !== null) {
+            $this->platformDataRepo = $platformDataRepo;
+        } elseif ($auditLogFile !== null) {
+            $this->platformDataRepo = new JsonPlatformDataRepository(dirname($auditLogFile), $auditLogFile);
+        } elseif ($this->orderRepo instanceof MySqlOrderRepository) {
+            $this->platformDataRepo = new MySqlPlatformDataRepository();
+        } elseif ($this->orderRepo instanceof JsonOrderRepository) {
+            $this->platformDataRepo = new JsonPlatformDataRepository($storageDir);
+        } else {
+            $this->platformDataRepo = null;
+        }
 
         if ($assignmentService !== null) {
             $this->assignmentService = $assignmentService;
@@ -898,27 +912,10 @@ final class OrderService
 
     private function appendAuditLog(string $action, string $user, string $detail): void
     {
-        if (!$this->useFileStorage) {
+        if ($this->platformDataRepo === null) {
             return;
         }
-        try {
-            $entry = [
-                'time' => date('H:i:s'),
-                'created_at' => date('Y-m-d H:i:s'),
-                'action' => $action,
-                'user' => $user,
-                'detail' => $detail,
-            ];
-            JsonStorageHelper::update($this->auditLogFile, static function (array $records) use ($entry): array {
-                array_unshift($records, $entry);
-                if (count($records) > 200) {
-                    $records = array_slice($records, 0, 200);
-                }
-                return ['data' => $records, 'result' => true];
-            });
-        } catch (\Throwable $e) {
-            error_log('[OrderService::appendAuditLog] ' . $e->getMessage());
-        }
+        $this->platformDataRepo->appendAuditLog($action, $user, $detail);
     }
 
     /**
@@ -926,16 +923,10 @@ final class OrderService
      */
     public function getAuditLogs(): array
     {
-        if ($this->useFileStorage && file_exists($this->auditLogFile)) {
-            $persisted = JsonStorageHelper::read($this->auditLogFile);
+        if ($this->platformDataRepo !== null) {
+            $persisted = $this->platformDataRepo->getAuditLogs(50);
             if (!empty($persisted)) {
-                return array_values(array_map(static fn(array $row): array => [
-                    'time' => (string)($row['time'] ?? date('H:i:s')),
-                    'created_at' => (string)($row['created_at'] ?? ''),
-                    'action' => (string)($row['action'] ?? ''),
-                    'user' => (string)($row['user'] ?? ''),
-                    'detail' => (string)($row['detail'] ?? ''),
-                ], $persisted));
+                return $persisted;
             }
         }
 

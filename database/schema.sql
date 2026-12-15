@@ -183,4 +183,9 @@ CREATE TABLE IF NOT EXISTS user_wallets (
     CONSTRAINT fk_wallets_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 12. Performans & Raporlama İndeksleri (Migration 003)
+CREATE INDEX idx_orders_rest_date ON orders (restaurant_id, created_at);
+CREATE INDEX idx_orders_mode ON orders (delivery_mode);
+CREATE INDEX idx_reviews_rest_created ON reviews (restaurant_id, created_at);
+
 SET FOREIGN_KEY_CHECKS = 1;

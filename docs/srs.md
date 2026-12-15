@@ -1,10 +1,10 @@
 # Cravelo — Yazılım Gereksinim Şartnamesi (SRS)
 ## Software Requirements Specification — IEEE 830 Standardı
 
-**Ders:** PHP Programlama – Tasarım ve Mimari (Hafta 3 / 4)  
+**Ders:** PHP Programlama – Tasarım ve Mimari (Aşama 1–3 Final)  
 **Proje Adı:** Cravelo (Food Delivery & Smart Courier Dispatch System)  
-**Doküman Sürümü:** 2.0.0 (Resmi Şartname Uyumu)  
-**Tarih:** 21 Ekim 2026  
+**Doküman Sürümü:** 3.0.0 (Aşama 3 MySQL/MariaDB PDO Final Uyumu)  
+**Tarih:** 15 Aralık 2026  
 **Geliştirici (Bireysel Proje):** Mustafa Güreşir (`@mustafaguresir` — Proje Yöneticisi, Yazılım Mimarı & Full-Stack Geliştirici)
 
 ---
@@ -57,7 +57,7 @@ Dersin resmi şartnamesi uyarınca sistemin sınırları kesin olarak çizilmiş
 ### 2.2 Mimari Tasarım Prensipleri
 - **Katmanlı Mimari (Layered Architecture):** `Router → Controller → Service → Repository → Model/Database`.
 - **Katman Atlaması Yasağı:** Controller asla doğrudan SQL yazamaz veya Repository ile konuşamaz; mutlaka Service katmanını çağırır.
-- **Veri Yalıtımı:** SQLite'tan MySQL'e geçildiğinde yalnızca `src/Repository/` altındaki somut sınıflar değişir, iş kodu değişmez.
+- **Veri Yalıtımı:** JSON (`Json*Repository`) katmanından MySQL/MariaDB (`MySql*Repository`) PDO katmanına geçildiğinde yalnızca `src/Repository/` altındaki somut sınıflar ve `RepositoryFactory` devrededir; Controller, Service ve durum makinesi iş kodu değişmez.
 
 ---
 
@@ -79,7 +79,7 @@ Dersin resmi şartnamesi uyarınca sistemin sınırları kesin olarak çizilmiş
 * **FR-07 (Müsait Kurye Yoksa Bekleme Kuyruğu):** Bölgede müsait kurye yoksa sistem `NoAvailableCourierException` fırlatmalı, sipariş hazır kuyruğunda bekletilmeli ve HTTP `409 Conflict` dönmelidir.
 
 ### 3.3 Veritabanı ve Atomik İşlemler (Repository & Unit of Work)
-* **FR-08 (Asgari 7 Tablo):** Sistem ilişkisel 3NF şemasında en az 7 tablo barındırmalıdır: `users`, `restaurants`, `menu_items`, `orders`, `order_items`, `couriers`, `order_status_log`.
+* **FR-08 (Asgari 7 Tablo — Aşama 3'te 11 Tablo):** Sistem ilişkisel 3NF MySQL/InnoDB şemasında asgari 7 çekirdek tablo (`users`, `restaurants`, `menu_items`, `orders`, `order_items`, `couriers`, `order_status_log`) ve 4 ek platform tablosu (`reviews`, `order_messages`, `user_addresses`, `user_wallets`) olmak üzere toplam 11 tablo barındırır (`database/schema.sql`).
 * **FR-09 (PDO Transaction Bütünlüğü):** Sipariş kaydı oluşturulurken `orders`, `order_items` ve `order_status_log` tablolarına yazma işlemi PDO `beginTransaction()`, `commit()` ve `rollBack()` bloğu içinde atomik olarak gerçekleştirilmelidir (`saveWithTransaction`).
 * **FR-10 (Çoklu SQL JOIN):** Sipariş detayları; sipariş, müşteri, restoran, kurye ve menü kalemleri olmak üzere 5 tablo `JOIN` edilerek tek seferde çekilmelidir (`getOrderWithDetails`).
 * **FR-11 (Eşzamanlı Kurye Seçimi Koruması):** İki siparişin aynı kuryeyi aynı anda kapmasını önlemek için kurye atamasında koşullu SQL UPDATE kullanılmalıdır:
@@ -123,4 +123,4 @@ Dersin resmi şartnamesi uyarınca sistemin sınırları kesin olarak çizilmiş
 | **R-3** | **Erken/Geç İptal Riski:** Mutfak yemeği pişirirken müşterinin siparişi iptal etmesi | Orta | Yüksek | `PreparingState` aşamasından itibaren iptal yetkisinin hem arayüzde hem API'de kilitlenmesi. |
 | **R-4** | **Kurye Havuzunun Tükenmesi:** Yoğun saatte müsait kurye kalmaması | Orta | Yüksek | Siparişin hazır kuyruğunda bekletilmesi (`409 Conflict`), ilk teslimatla birlikte otomatik tetiklenmesi. |
 | **R-5** | **Mimari İhlal (Katman Atlama):** Controller içine SQL yazılması veya Serviste HTML üretilmesi | Yüksek | Orta | Katman sorumluluk tablosunun uygulanması ve Interface soyutlaması. |
-| **R-6** | **AJAX Sunucu Yükü:** Sık sorguların SQLite veritabanını kilitlemesi | Orta | Orta | Polling aralığının 3-5 saniyeye çekilmesi ve sadece hafif durum kontrolü yapılması. |
+| **R-6** | **AJAX Sunucu Yükü:** Sık polling sorgularının veritabanı bağlantısını veya JSON dosyalarını kilitlemesi | Orta | Orta | Polling aralığının 3-5 saniyeye çekilmesi, arka plan sekmesinde (`document.hidden`) durdurulması ve indekslenmiş hafif durum sorgularının (`idx_orders_status`, `idx_orders_rest_date`) kullanılması. |

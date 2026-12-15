@@ -1,12 +1,12 @@
-# Cravelo — Aşama 2 Resmi Süreç Raporu (Akademik Süreç Günlüğü)
+# Cravelo — Aşama 3 Resmi Süreç Raporu (Final Teslim Raporu)
 
 **Ders:** Web Tabanlı Programlama / Yazılım Mimarisi ve Tasarımı  
 **Proje Adı:** Cravelo — Yemek Sipariş ve Akıllı Kurye Atama Sistemi  
 **Proje Sahibi ve Tek Geliştirici (Bireysel Sunum):**  
 * **Mustafa Güreşir** (Proje Yöneticisi & Full-Stack Geliştirici — `mustafaguresir@gmail.com`)  
 **GitHub Deposu:** `https://github.com/mustafaguresir/Cravelo`  
-**Proje Aşaması:** Aşama 2 (Veritabanısız Çalışan Prototip)  
-**Doküman Sürümü:** 2.2 (PHPUnit 11 + PHPStan Seviye 5 + Saf MVC & Cravelo Arayüz Sürümü)
+**Proje Aşaması:** Aşama 3 (MySQL/MariaDB PDO Üretim Sürümü + JSON Geriye Dönük Uyumluluk)  
+**Doküman Sürümü:** 3.0 (PHPUnit 11 PDO + PHPStan Seviye 5 + Saf MVC & 11-Tablo InnoDB Şeması)
 
 ---
 
@@ -39,6 +39,8 @@ Projemizin ayırt edici ve çözümü zor olan iki ana çekirdek problemi bulunm
 | **7. Hafta** | Tek giriş noktalı Front Controller (`public/index.php`), dinamik Router (`src/Core/Router.php`), `OrderService` iş katmanı, Session, Flash Mesajlar, CSRF (`_csrf_token`), POST-Redirect-GET (PRG), Bcrypt `password_hash` ve IDOR koruması. | **Mustafa Güreşir** | `src/Core/*`, `src/Controller/*`, `src/Service/OrderService.php`, `src/Service/AuthService.php` |
 | **8. Hafta** | **44 adet PHPUnit 11 birim testi** (`tests/Unit/*`), InMemory sahte depolar, **PHPStan Seviye 5 (0 hata)**, mutasyon testi deneyleri ve izlenebilirlik matrisi oluşturulması. | **Mustafa Güreşir** | `tests/Unit/*`, `phpstan.neon`, `src/Repository/InMemory/*`, `docs/izlenebilirlik.md` |
 | **9. Hafta** | XAMPP/WAMP uyumluluğu (`.htaccess`, `Request::detectBasePath()`), tek giriş noktalı gerçek `fetch()` AJAX kısmi yenileme (`craveloApiFetch`), modern Cravelo arayüzü (Açık/Koyu mod), hata ekranları (403/404/500) ve akademik savunma sunumu. | **Mustafa Güreşir** | `.htaccess`, `public/.htaccess`, `public/js/app.js`, `views/*`, `docs/surec-raporu.md` |
+| **10–12. Hafta (Aşama 3)** | `DatabaseConfig` (`.env`), `DatabaseConnection` (`PDO` + `EMULATE_PREPARES=false`), `PlatformDataRepositoryInterface`, 5 somut `MySql*Repository` sınıfı, `RepositoryFactory` çift sürücü seçimi; `001..003` SQL migration dosyaları, `bin/migrate.php` ve `bin/seed_db.php` CLI betikleri. | **Mustafa Güreşir** | `src/Database/*`, `src/Repository/MySql/*`, `src/Repository/RepositoryFactory.php`, `database/migrations/*`, `bin/migrate.php`, `bin/seed_db.php` |
+| **13–14. Hafta (Aşama 3 Final)** | `PdoMySqlRepositoriesTest` (8 PDO/Transaction/JOIN testi), `.github/workflows/ci.yml` canlı `mysql:8.0` CI işi, **368/368 test**, PHPStan Seviye 5 (0 hata) ve tüm Aşama 3 belgelerinin (`test-raporu.md`, `guvenlik.md`, `tasarim.md`, `izlenebilirlik.md`, `ai-gunlugu.md`, `README.md`) tamamlanması. | **Mustafa Güreşir** | `tests/Unit/PdoMySqlRepositoriesTest.php`, `.github/workflows/ci.yml`, `docs/test-raporu.md`, `docs/guvenlik.md`, `.env.example` |
 
 ---
 
@@ -61,9 +63,14 @@ Aşama 2 mimarisi oluşturulurken üç temel karar teknik alternatifleriyle birl
 * **Neden Elendi:** Proje bir bilgisayarda `http://localhost:8000` kök dizininde, hocanın bilgisayarında ise XAMPP altında `http://localhost/yemek-kurye-sistemi/` alt dizininde çalıştırıldığında linkler ve stiller 404 hatasına düşmektedir.
 * **Alınan Karar:** `Request::detectBasePath()` metodu geliştirildi. Bu metot `$_SERVER['SCRIPT_NAME']` üzerinden çalışılan alt dizini dinamik olarak tespit eder ve `$request->url('/login')` çağrılarında doğru ön eki otomatik olarak ekler.
 
+### Karar 4 (Aşama 3): Çift Sürücü (`RepositoryFactory`) ve Artımlı Migration Stratejisi
+* **Alternatif:** Aşama 2'deki `Json*Repository` sınıflarını silip projeyi yalnızca MySQL bağlantısıyla çalışır hâle getirmek.
+* **Neden Elendi:** Ortamında MySQL henüz başlatılmamış kullanıcılar veya mevcut JSON dosya kilitleme testleri (`JsonStorageFlockTest`) doğrudan hataya düşer.
+* **Alınan Karar:** `DatabaseConfig::fromEnvironment()` (`.env` / `getenv()`) tabanlı `RepositoryFactory` geliştirildi. `DB_DRIVER=mysql` olduğunda 5 `MySql*Repository` PDO sınıfı, `.env` yoksa `json` yedek depoları devreye girer; böylece `OrderService` ve `PlatformFeatureService` tek satır iş kuralı bozmadan her iki depoyu destekler. Veritabanı değişiklikleri `database/migrations/001..003` altında sürümleştirildi ve `bin/migrate.php` üzerinden `schema_migrations` tablosuyla izlendi.
+
 ---
 
-## 4. Yapay Zekâ Günlüğünden 3 Önemli Örnek
+## 4. Yapay Zekâ Günlüğünden Önemli Örnekler (Aşama 2 & 3)
 
 Yapay zekâdan alınan desteklerde Mustafa Güreşir tarafından eleştirel denetim yapılmış ve aşağıdaki müdahaleler gerçekleştirilmiştir:
 
@@ -80,14 +87,14 @@ Yapay zekâdan alınan desteklerde Mustafa Güreşir tarafından eleştirel dene
 
 ## 5. Test Sayısı, PHPStan Sonucu, Sınır Durumları ve İzlenebilirlik
 
-* **Toplam Otomatik Test Sayısı (360 Test — %100 Yeşil):**
-  * **PHPUnit 11.5.58 (`vendor/bin/phpunit`):** **54 adet birim/entegrasyon testi (247 assertion)** — 8 test sınıfı (`OrderStateMachineTest`, `CourierAssignmentStrategyTest`, `SecurityAndAuthTest`, `JsonStorageFlockTest`, `OrderControllerTest`, `JsonOrderRepositoryTest`, `SecurityAndRepositoriesTest`, `PlatformFeaturesTest`).
+* **Toplam Otomatik Test Sayısı (368 Test — %100 Yeşil):**
+  * **PHPUnit 11.5.58 (`vendor/bin/phpunit`):** **62 adet birim/entegrasyon testi (303 assertion)** — 9 test sınıfı (`OrderStateMachineTest`, `CourierAssignmentStrategyTest`, `SecurityAndAuthTest`, `JsonStorageFlockTest`, `OrderControllerTest`, `JsonOrderRepositoryTest`, `SecurityAndRepositoriesTest`, `PlatformFeaturesTest` ve Aşama 3 `PdoMySqlRepositoriesTest`).
   * **Bağımsız PHP Test Koşucuları:** **32 adet** (`tests/run_tests.php`: 20 + `tests/test_architectural_flows.php`: 12).
   * **Python Mimari & Şartname Testleri:** **59 adet** (`test_architectural_flows.py`: 31 + `run_all_cmd_tests.py`: 20 + `verify_system.py`: 8).
-  * **Node.js Arayüz, Scrollytelling, RBAC, Derin Denetim & Platform UI Testleri:** **215 adet** (7 test dosyası).
-  * *(Şartnamenin "en az 10 test" beklentisi 36 kat aşılmıştır.)*
-* **PHPStan Statik Analiz Sonucu (`vendor/bin/phpstan analyse`):**  
-  `phpstan.neon` yapılandırmasıyla tüm `src/` dizini **PHPStan 2.3.7 — Seviye 5 (Level 5)** üzerinde taranmış ve **`[OK] No errors` (0 hata)** sonucu elde edilmiştir.
+  * **Node.js Arayüz, Scrollytelling, RBAC, Derin Denetim & Platform & SQL Testleri:** **215 adet** (7 test dosyası).
+  * *(Şartnamenin "en az 10 test" beklentisi 36 kat aşılmıştır; detaylı senaryo ve eşzamanlılık kanıtları [`docs/test-raporu.md`](test-raporu.md) içindedir.)*
+* **PHPStan Statik Analiz Sonucu (`vendor/bin/phpstan analyse --memory-limit=512M`):**  
+  `phpstan.neon` yapılandırmasıyla tüm `src/` dizini **PHPStan Seviye 5 (Level 5)** üzerinde taranmış ve **`[OK] No errors` (0 hata)** sonucu elde edilmiştir.
 * **Bellek İçi Sahte Repository (InMemory Repositories):**  
   Şartnamenin *"Testlerde gerçek JSON dosyalarını değiştirmek yerine mümkün olduğunda bellekte çalışan sahte Repository kullanın"* kuralı gereğince `InMemoryOrderRepository`, `InMemoryCourierRepository`, `InMemoryUserRepository` ve `InMemoryRestaurantRepository` sınıfları yazılmış, birim testler sıfır disk I/O ve tam tekrarlanabilirlikle çalıştırılmıştır.
 * **Kritik Sınır Durumları (Boundary Cases):**
@@ -128,27 +135,26 @@ Yapay zekâdan alınan desteklerde Mustafa Güreşir tarafından eleştirel dene
 
 Proje **Mustafa Güreşir** (`https://github.com/mustafaguresir/Cravelo`) tarafından bireysel olarak geliştirilmiş ve savunulmaktadır:
 * **Mimari & Arka Plan:** Tek giriş noktalı Front Controller (`public/index.php`), dinamik Router (`src/Core/*`), PRG + CSRF akışı, Controller sınıfları (`AuthController`, `OrderController`, `HomeController`, `ApiController`), `OrderService` iş katmanı, `InvalidOrderTransitionException` / `NoAvailableCourierException`, `bin/seed.php` tohumlayıcı, `JsonStorageHelper` (`flock` + `.tmp` atomik takas), State Pattern & Haversine/Strategy kurye atama motoru, Repository arayüzleri ve `Json*` / `InMemory*` depoları.
-* **Kalite, Arayüz & Dokümantasyon:** 54 PHPUnit 11 testi (247 assertion), PHPStan Seviye 5 (0 hata), 306 ek Python/Node/PHP otomasyon testi (toplam 360/360), gerçek `fetch()` AJAX kısmi yenileme (`craveloApiFetch`), modüler `public/js/features/*.js` özellik katmanı (KDS CRUD, kurye vardiya/GPS, yönetici analitik/kurye atama, çift yönlü sohbet, gerçek yorumlar), `docs/izlenebilirlik.md`, `docs/ai-gunlugu.md`, `docs/surec-raporu.md` ve `Cravelo_Asama2_Sunum.pptx`.
-* **Git İş Akışı:** Geliştirmeler `main` dalı korunarak özellik dalları (`feat/*`, `fix/*`, `docs/*`) ve Pull Request akışıyla yönetilir.
+* **Kalite, Arayüz & Dokümantasyon:** 62 PHPUnit 11 testi (303 assertion), PHPStan Seviye 5 (0 hata), 306 ek Python/Node/PHP otomasyon testi (toplam 368/368), gerçek `fetch()` AJAX kısmi yenileme (`craveloApiFetch`), modüler `public/js/features/*.js` özellik katmanı (KDS CRUD, kurye vardiya/GPS, yönetici analitik/kurye atama, çift yönlü sohbet, gerçek yorumlar), `docs/srs.md`, `docs/tasarim.md`, `docs/izlenebilirlik.md`, `docs/test-raporu.md`, `docs/guvenlik.md`, `docs/ai-gunlugu.md`, `docs/surec-raporu.md` ve `Cravelo_Asama2_Sunum.pptx`.
+* **Git İş Akışı:** Geliştirmeler `main` dalı korunarak özellik dalları (`feat/*`, `fix/*`, `docs/*`) ve `.github/workflows/ci.yml` (`verify` + canlı `mysql:8.0` `mysql-integration`) otomasyonuyla yönetilir.
 
 ---
 
-## 9. Aşama 3’te MySQL’e Geçiş Analizi ve Mimari Destek
+## 9. Aşama 3 — JSON’dan MySQL/MariaDB PDO’ya Tamamlanan Geçiş Özeti
 
-Aşama 2'nin en büyük mimari başarısı, Controller ve Servis katmanlarının somut dosyalara değil **`RepositoryInterface`** arayüzlerine bağımlı olmasıdır (Dependency Inversion Principle).
+Aşama 2'nin **`RepositoryInterface`** soyutlaması (Dependency Inversion Principle) sayesinde **Controller, Service ve Model iş kurallarında tek satır değişiklik yapılmadan** Aşama 3 MySQL/PDO geçişi tamamlanmıştır:
 
-### Değişecek Sınıflar:
-Aşama 3'te MySQL'e geçildiğinde Controller, Service veya Model sınıflarında **tek bir satır iş kodu dahi değişmeyecektir.**  
-Sadece `src/Repository/` altında yeni somut sınıflar yazılacaktır:
-* `JsonOrderRepository` ➔ `MySqlOrderRepository`
-* `JsonUserRepository` ➔ `MySqlUserRepository`
-* `JsonCourierRepository` ➔ `MySqlCourierRepository`
-* `JsonRestaurantRepository` ➔ `MySqlRestaurantRepository`
-* `JsonMenuItemRepository` ➔ `MySqlMenuItemRepository`
+### Eklenen / Güncellenen Üretim Katmanları:
+* **Veritabanı & Fabrika:** `src/Database/DatabaseConfig.php`, `src/Database/DatabaseConnection.php`, `src/Repository/RepositoryFactory.php`
+* **PDO Depoları (`src/Repository/MySql/`):**
+  * `MySqlOrderRepository` (`saveWithTransaction`, `getOrderWithDetails`, `getCustomerOrdersWithJoin`, `getRestaurantOrdersWithJoin`, `updateStatusConditional`, `getDailyReport`)
+  * `MySqlUserRepository` (Ayrık `:uname`/`:uemail` parametreli hazırlıklı sorgular)
+  * `MySqlCourierRepository` (Atomik `active_orders_count` artırım/azaltımı + `NULL` `user_id` koruması)
+  * `MySqlRestaurantRepository` (Şube durumu, menü ekleme/güncelleme/silme)
+  * `MySqlPlatformDataRepository` (`reviews`, `order_messages`, `user_addresses`, `user_wallets`, `order_status_log` için `PlatformDataRepositoryInterface` uygulaması)
+* **Migration & Seed:** 11 tablolu `database/schema.sql`, `database/migrations/001..003`, `database/seed.sql` (doğrulanmış `'hash123'` Bcrypt), `bin/migrate.php` ve `bin/seed_db.php`.
 
-### Öngörülen Riskler ve Çözümler:
-* **Eşzamanlılık Riski (Race Condition):** JSON'da `flock` ile çözülen dosya kilidi, MySQL'e geçildiğinde `SELECT ... FOR UPDATE` (Pessimistic Locking) veya `status` sütununa koşullu UPDATE (Optimistic Locking) ile çözülecektir.
-* **Transaction Bütünlüğü:** JSON'da geçici dosya ile sağlanan atomiklik, MySQL'de `PDO::beginTransaction()` ve `commit()` ile karşılanacaktır.
-* **Foreign Key ve Cascade Kuralları:** JSON dosyalarında ilişkisel bütünlük kod tarafında kontrol edilirken MySQL tablolarında `FOREIGN KEY ... ON DELETE CASCADE` ile veri tabanı seviyesinde garantiye alınacaktır.
-
-Mimarimiz Dependency Inversion ilkesine tam uyumlu olduğu için Aşama 3 geçişi pürüzsüz ve sıfır riskli olacaktır.
+### Aşama 3 Geçişinde Çözülen Sorunlar:
+* **Native Prepared Statements (`EMULATE_PREPARES=false`):** Aynı isimli parametrenin iki kez kullanımı yerine ayrık parametre adlarına (`:uname`, `:uemail`) geçildi.
+* **Eşzamanlılık (Race Condition):** JSON'daki `flock(LOCK_EX)` koruması MySQL tarafında PDO `beginTransaction()`/`commit()`/`rollBack()` ve `updateStatusConditional()` (`WHERE status = :expected`) iyimser kilidiyle karşılandı.
+* **Foreign Key & Cascade Bütünlüğü:** İlişkisel tutarlılık InnoDB `FOREIGN KEY ... ON DELETE CASCADE` / `ON DELETE SET NULL` ve `schema_migrations` izleme tablosuyla veritabanı seviyesinde güvenceye alındı.

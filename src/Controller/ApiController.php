@@ -11,8 +11,8 @@ use App\Enum\UserRole;
 use App\Exception\InvalidOrderTransitionException;
 use App\Exception\NoAvailableCourierException;
 use App\Repository\CourierRepositoryInterface;
-use App\Repository\Json\JsonUserRepository;
 use App\Repository\OrderRepositoryInterface;
+use App\Repository\RepositoryFactory;
 use App\Repository\RestaurantRepositoryInterface;
 use App\Repository\UserRepositoryInterface;
 use App\Service\AuthService;
@@ -47,7 +47,7 @@ final class ApiController extends Controller
         ?AuthService $authService = null,
         ?PlatformFeatureService $featureService = null
     ) {
-        $resolvedUserRepo = $userRepo ?? new JsonUserRepository();
+        $resolvedUserRepo = $userRepo ?? RepositoryFactory::userRepository();
         $this->authService = $authService ?? new AuthService($resolvedUserRepo);
         $this->orderService = $orderService ?? new OrderService(
             orderRepo: $orderRepo,

@@ -83,8 +83,40 @@ Bu belge, **Cravelo** projesinin Aşama 2 (Veritabanısız Çalışan Prototip) 
 
 ---
 
+### Vaka 5: Aşama 3 — Native PDO Prepared Statements (`EMULATE_PREPARES = false`) ve `NULL` Hidrasyonu
+
+* **Problem:** `MySqlUserRepository::findByUsernameOrEmail()` ve `MySqlCourierRepository` sınıflarının gerçek MySQL 8.0 sürücüsü ve bellek içi SQLite PDO altında tutarlı çalışması.
+* **Yapay Zekânın Önerisi:**  
+  Yapay zekâ `WHERE username = :q OR email = :q` sorgusunda aynı adlandırılmış parametreyi (`:q`) iki kez kullanmayı ve `Courier::fromArray($row)` metodunu doğrudan çağırmayı önermiştir.
+* **Geliştiricinin İncelemesi ve Müdahalesi (Değiştirildi):**  
+  1. `DatabaseConnection` içinde SQL Injection'ı kökünden engellemek için `PDO::ATTR_EMULATE_PREPARES => false` açıldığında yerel MySQL hazırlıklı cümlesinin aynı `:q` parametresini ikinci kez kabul etmeyip `SQLSTATE[HY093]` hatası verdiği görüldü; sorgu ayrık `:uname` ve `:uemail` parametreleriyle yeniden yazıldı.
+  2. `Courier::fromArray()` modelindeki `'user_id' => (int)($data['user_id'] ?? $data['id'] ?? 0)` yedek kuralı SQL'den `user_id = NULL` geldiğinde yanlışlıkla kurye `id`'sini `user_id` olarak atıyordu. `MySqlCourierRepository::hydrate()` içine açık `$row['user_id'] ?? 0` dönüşümü yazılarak veri bozulması engellendi.
+
+---
+
+### Vaka 6: Aşama 3 — Tohum Parola Özeti (Bcrypt) ve Gizli Bilgi (`.env`) Hijyeni
+
+* **Problem:** `database/seed.sql` içindeki kullanıcıların demo parolası (`hash123`) ile giriş yapabilmesi ve veritabanı parolalarının GitHub'a sızmaması.
+* **Yapay Zekânın Önerisi:**  
+  Yapay zekâ, başlangıç tohum dosyasında yaygın bir örnek Bcrypt hash'i olan Laravel varsayılan `'password'` özetini üretmiş ve ayar değerlerini doğrudan `DatabaseConfig` içine sabitlemeye yatkın taslak vermiştir.
+* **Geliştiricinin İncelemesi ve Müdahalesi (Reddedildi & Yeniden Üretildi):**  
+  1. `'password'` özetinin Cravelo'nun tüm doküman ve giriş ekranlarındaki **`hash123`** parolasıyla doğrulanmadığı fark edildi; PHP `password_hash('hash123', PASSWORD_BCRYPT)` ile gerçek hash (`$2y$10$R1QqQ4K8i6QfYJvKF5F6NOqcqHPfOpVky/G7N9zaFByJtZWITFLf6`) üretilip `database/seed.sql` güncellendi ve `PdoMySqlRepositoriesTest::testMigrationSqlFilesExistAndSeedSqlUsesValidHash123Bcrypt` ile test edildi.
+  2. Gerçek veritabanı şifresi içeren `.env` dosyası `.gitignore` içinde tutulup depoya yalnızca doldurulabilir şablon `.env.example` (`DB_PASS=your_mysql_password_here`) eklendi.
+
+---
+
+### Vaka 7: Aşama 3 — Çift Sürücü (`RepositoryFactory`) ile Geriye Dönük JSON Test Uyumluluğu
+
+* **Problem:** Aşama 3'te MySQL/PDO'ya geçilirken mevcut 360 testin ve `.env` yapılandırması yapmamış değerlendirici ortamlarının kırılmaması.
+* **Yapay Zekânın Önerisi:**  
+  Yapay zekâ `Json*Repository` katmanını tamamen silip tüm uygulamayı yalnızca MySQL'e kilitlemeyi önermiştir.
+* **Geliştiricinin Kararı (Reddedildi — Stratejik Mimari):**  
+  `RepositoryFactory` üzerinden `.env` tanımlıysa (`DB_DRIVER=mysql`) otomatik `MySql*Repository` + `MySqlPlatformDataRepository` nesnelerinin, tanımlı değilse (`DB_DRIVER=json`) geriye dönük `Json*Repository` + `JsonPlatformDataRepository` sınıflarının üretilmesi kararlaştırıldı. Böylece tek satır Controller/Service değişmeden hem canlı MySQL 8.0 CI testi hem de yerel JSON testleri %100 geçer durumda korundu.
+
+---
+
 ## 💡 3. Yapay Zekâ Kullanım İlkeleri ve Değerlendirme
 
 1. **AI Kodları Asla Doğrudan Kabul Edilmedi:** Üretilen her PHP sınıfı, arayüz ve JavaScript fonksiyonu PSR-12 standartları, şartname kısıtları ve bellek sızıntısı risklerine karşı satır satır denetlendi ve PHPStan Seviye 5 (0 hata) ile doğrulandı.
-2. **Güvenlik Açıkları Manuel Olarak Kapatıldı:** Yapay zekânın ürettiği kodlarda oturum kontrolü yüzeyselken, IDOR (Insecure Direct Object References), XSS (`htmlspecialchars`), CSRF token doğrulama (`_csrf_token`) ve POST-Redirect-GET (PRG) akışı bizzat mimariye entegre edildi.
-3. **Test Odaklı Doğrulama:** Yapay zekâ tarafından önerilen algoritmalar önce 54 PHPUnit birim testiyle (247 assertion) ve mutasyon testleriyle doğrulandı; kuralları geçemeyen hiçbir kod depoya dahil edilmedi.
+2. **Güvenlik Açıkları Manuel Olarak Kapatıldı:** Yapay zekânın ürettiği kodlarda oturum kontrolü yüzeyselken, IDOR (Insecure Direct Object References), XSS (`htmlspecialchars`), CSRF token doğrulama (`_csrf_token`), `GET /logout` engeli ve POST-Redirect-GET (PRG) akışı bizzat mimariye entegre edildi.
+3. **Test Odaklı Doğrulama:** Yapay zekâ tarafından önerilen algoritmalar ve PDO depoları **62 PHPUnit birim/entegrasyon testi (303 assertion)**, mutasyon testleri ve toplam **368 otomatik testle** doğrulandı; kuralları geçemeyen hiçbir kod depoya dahil edilmedi.

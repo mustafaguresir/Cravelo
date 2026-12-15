@@ -11,7 +11,11 @@ if exist "%~dp0php\php.exe" (
     echo [OK] Proje icindeki PHP 8.2 motoru tespit edildi.
     echo [OK] Web sunucusu baslatiliyor: http://localhost:8000
     start "" "http://localhost:8000"
-    "%~dp0php\php.exe" -S localhost:8000 -t public public/index.php
+    if exist "%~dp0php\ext" (
+        "%~dp0php\php.exe" -d extension_dir="%~dp0php\ext" -d extension=pdo_mysql -d extension=mbstring -S localhost:8000 -t public public/index.php
+    ) else (
+        "%~dp0php\php.exe" -S localhost:8000 -t public public/index.php
+    )
     goto :END
 )
 

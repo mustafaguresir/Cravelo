@@ -1,4 +1,4 @@
-name: Cravelo CI — 360 Tests & PHPStan Level 5
+name: Cravelo CI — Full Test Suite & MySQL 8.0 Integration
 
 on:
   push:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   verify:
-    name: PHP 8.2, PHPStan L5, PHPUnit, Node & Python Suites
+    name: PHP 8.2, PHPStan L5, PHPUnit (62), Node (215) & Python (59)
     runs-on: ubuntu-latest
 
     steps:
@@ -27,7 +27,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: mbstring
+          extensions: mbstring, pdo_mysql, pdo_sqlite
           tools: composer:v2
           coverage: none
 
@@ -38,9 +38,9 @@ jobs:
         run: php bin/seed.php
 
       - name: Run PHPStan (Level 5)
-        run: vendor/bin/phpstan analyse --no-progress
+        run: vendor/bin/phpstan analyse --memory-limit=512M --no-progress
 
-      - name: Run PHPUnit 11 (54 Tests)
+      - name: Run PHPUnit 11 (62 Tests)
         run: vendor/bin/phpunit
 
       - name: Run Standalone PHP Suites (32 Tests)
@@ -63,3 +63,54 @@ jobs:
           node tests/test_burger_hero_scrollytelling.js
           node tests/test_deep_audit_fixes.js
           node tests/test_platform_features.js
+
+  mysql-integration:
+    name: MySQL 8.0 Migration, Seed & PDO Integration Tests
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root_ci_password
+          MYSQL_DATABASE: cravelo_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot_ci_password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
+
+    env:
+      DB_DRIVER: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_NAME: cravelo_test
+      DB_USER: root
+      DB_PASS: root_ci_password
+      DB_CHARSET: utf8mb4
+      DB_TEST_MYSQL: '1'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup PHP 8.2 & Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, pdo_mysql, pdo_sqlite
+          tools: composer:v2
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Run SQL Migrations (bin/migrate.php)
+        run: php bin/migrate.php
+
+      - name: Seed MySQL Database (bin/seed_db.php --fresh)
+        run: php bin/seed_db.php --fresh
+
+      - name: Run Live MySQL 8.0 PDO Repository Tests
+        run: vendor/bin/phpunit tests/Unit/PdoMySqlRepositoriesTest.php

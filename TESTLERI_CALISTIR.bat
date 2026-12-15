@@ -1,11 +1,11 @@
 @echo off
 setlocal enabledelayedexpansion
-title Cravelo Asama 2 - Canli Test Ekrani (360 Test & PHPStan)
+title Cravelo Asama 3 - Canli Test Ekrani (368 Test & PHPStan)
 color 0A
 set "FAILED=0"
 
 echo ===========================================================================
-echo   CRAVELO ASAMA 2: PHPUNIT, PHPSTAN, MIKRO-MIMARI, GUVENLIK VE ARAYUZ TESTLERI
+echo   CRAVELO ASAMA 3: PHPUNIT (PDO/JSON), PHPSTAN, GUVENLIK VE ARAYUZ TESTLERI
 echo ===========================================================================
 echo.
 
@@ -79,7 +79,7 @@ echo.
 echo ---------------------------------------------------------------------------
 echo.
 
-echo [*] PHPUnit (54 Test / 247 Assertion), PHPStan (Seviye 5) ve Cekirdek PHP Testleri (32 Test)...
+echo [*] PHPUnit (62 Test — PDO/MySQL + InMemory + JSON), PHPStan (Seviye 5) ve Cekirdek PHP Testleri (32 Test)...
 set "PHP_BIN="
 if exist "%~dp0php\php.exe" (
     set "PHP_BIN=%~dp0php\php.exe"
@@ -92,9 +92,9 @@ if exist "%~dp0php\php.exe" (
 if defined PHP_BIN (
     echo [OK] PHP calistirici bulundu: "!PHP_BIN!"
     if exist "%~dp0vendor\bin\phpunit" (
-        echo --- [PHPUnit Birim Testleri] ---
+        echo --- [PHPUnit Birim & PDO Testleri] ---
         if exist "%~dp0php\ext" (
-            "!PHP_BIN!" -d extension_dir="%~dp0php\ext" -d extension=mbstring "%~dp0vendor\bin\phpunit"
+            "!PHP_BIN!" -d extension_dir="%~dp0php\ext" -d extension=mbstring -d extension=pdo_mysql -d extension=pdo_sqlite "%~dp0vendor\bin\phpunit"
         ) else (
             "!PHP_BIN!" "%~dp0vendor\bin\phpunit"
         )
@@ -103,9 +103,9 @@ if defined PHP_BIN (
     if exist "%~dp0vendor\bin\phpstan" (
         echo --- [PHPStan Statik Analiz - Level 5] ---
         if exist "%~dp0php\ext" (
-            "!PHP_BIN!" -d extension_dir="%~dp0php\ext" -d extension=mbstring "%~dp0vendor\bin\phpstan" analyse --no-progress
+            "!PHP_BIN!" -d extension_dir="%~dp0php\ext" -d extension=mbstring -d extension=pdo_mysql -d extension=pdo_sqlite "%~dp0vendor\bin\phpstan" analyse --memory-limit=512M --no-progress
         ) else (
-            "!PHP_BIN!" "%~dp0vendor\bin\phpstan" analyse --no-progress
+            "!PHP_BIN!" "%~dp0vendor\bin\phpstan" analyse --memory-limit=512M --no-progress
         )
         if errorlevel 1 set "FAILED=1"
     )
@@ -121,7 +121,7 @@ if defined PHP_BIN (
 echo.
 echo ===========================================================================
 if "!FAILED!"=="0" (
-    echo   TUM 360 TEST VE PHPSTAN SEVIYE 5 %100 BASARILI!
+    echo   TUM 368 TEST VE PHPSTAN SEVIYE 5 %100 BASARILI!
 ) else (
     color 0C
     echo   [HATA] BAZI TESTLER BASARISIZ OLDU! Yukaridaki ciktiyi inceleyiniz.

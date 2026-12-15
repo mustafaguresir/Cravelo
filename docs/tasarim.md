@@ -1,13 +1,13 @@
 # Yemek Sipariş ve Kurye Takip Sistemi - Tasarım Belgesi
 
-**Ders:** PHP Programlama – Tasarım ve Mimari (Hafta 3 / 4 — Aşama 1 Tasarım & Aşama 2 Senkronizasyon)  
+**Ders:** PHP Programlama – Tasarım ve Mimari (Aşama 1–3 Final)  
 **Proje Adı:** Cravelo — Yemek Sipariş ve Akıllı Kurye Takip Sistemi (Food Delivery & Smart Courier Dispatch)  
 **Proje Sahibi ve Geliştirici (Bireysel Proje):**
-- **Proje Yöneticisi, Yazılım Mimarı, Veri/Test & Arayüz Sorumlusu:** **Mustafa Güreşir (`@mustafaguresir`)** — Proje vizyonu, katmanlı mimari, State/Strategy/Repository desenleri, JSON/3NF veri tasarımı, 44 PHPUnit + 291 otomatik test, arayüz ve tüm dokümantasyon tek geliştirici tarafından üstlenilmiştir.
+- **Proje Yöneticisi, Yazılım Mimarı, Veri/Test & Arayüz Sorumlusu:** **Mustafa Güreşir (`@mustafaguresir`)** — Proje vizyonu, katmanlı mimari, State/Strategy/Repository desenleri, MySQL 3NF & JSON veri tasarımı, 62 PHPUnit (303 assertion) + 306 otomatik test (toplam 368), arayüz ve tüm dokümantasyon tek geliştirici tarafından üstlenilmiştir.
 
-> **Aşama 2 Senkronizasyon Notu:** Bu tasarım belgesi **Cravelo** projesinin Aşama 1 mimari planını ve **Aşama 2 (Veritabanısız Çalışan Prototip)** güncellemelerini birleştirir:
-> 1. SQLite / PDO depolaması şartname gereği çıkarılmış; aynı Repository arayüzlerinin arkasında `storage/*.json` dosyalarını `flock(LOCK_EX)` ve `.tmp` atomik `rename()` ile yöneten `Json*Repository` sınıfları uygulanmıştır (Aşama 3'te `MySql*Repository` olarak geçirilecektir).
-> 2. Tüm HTTP ve AJAX istekleri tek giriş noktası `public/index.php` üzerinden yönlendirilir; `OrderController` ve `ApiController` doğrudan Repository çağırmayıp `OrderService` katmanına delege eder.
+> **Aşama 3 Final Senkronizasyon Notu:** Bu tasarım belgesi **Cravelo** projesinin Aşama 1 mimari planını, Aşama 2 JSON prototipini ve **Aşama 3 (MySQL/MariaDB PDO Üretim Sürümü)** güncellemelerini birleştirir:
+> 1. Veritabanı katmanı 11 tablolu 3NF **MySQL 8.0 / MariaDB InnoDB** şemasına (`database/schema.sql` & `database/migrations/001..003`) ve aynı Repository arayüzlerini uygulayan 5 somut **`MySql*Repository`** PDO sınıfına geçirilmiştir (`RepositoryFactory` `.env` ile `DB_DRIVER=mysql` seçtiğinde aktifleşir, `.env` yoksa geriye dönük `Json*Repository` + `flock(LOCK_EX)` devrede kalır).
+> 2. Tüm HTTP ve AJAX istekleri tek giriş noktası `public/index.php` üzerinden yönlendirilir; `OrderController`, `AuthController` ve `ApiController` doğrudan Repository çağırmayıp `OrderService`, `AuthService` ve `PlatformFeatureService` katmanlarına delege eder.
 > 3. Mesafe hesabı sabit İstanbul Kadıköy mahalle koordinatları üzerinden sunucu tarafında Haversine ($R=6371\text{ km}$) ile yapılır (`Ali: 0.71 km, 2 aktif -> 4.71` vs `Veli: 1.31 km, 0 aktif -> 1.31`).
 
 ---
@@ -21,9 +21,9 @@ Dersin resmi şartname tablosunda tanımlanan zorunlu kriterler ve projemizdeki 
 | **Zorluk** | 4 / 5 | İleri seviye durum makinesi, Haversine optimizasyonu, RBAC |
 | **Yapılacaklar** | Müşteri restoran menüsünden sipariş verir; restoran siparişi hazırlar; kurye atanır ve teslim eder. Üç rolün de kendi paneli vardır. | Müşteri, Restoran, Kurye ve Yönetici için 4 ayrık panel (`public/index.html`) |
 | **Çekirdek problem** | **Sipariş durum makinesi** (alındı ➔ hazırlanıyor ➔ hazır ➔ yolda ➔ teslim edildi; iptal) ve geçersiz geçişlerin engellenmesi (yolda olan sipariş "hazırlanıyor"a dönemez); **kurye atama algoritması:** müsait kuryeler arasından siparişe mesafe ve mevcut iş yüküne göre en uygun olanın seçilmesi. | - `OrderStateMachineService` & `App\Service\State\*` (State Pattern)<br>- `ScoreBasedAssignmentStrategy` (Haversine & İş Yükü Formülü) |
-| **Zorunlu özellikler** | 3 rol (müşteri, restoran, kurye) ve yönetici; en az 3 restoran ve toplam 10 ürün; sepet; her rolün paneli durum değişince otomatik yenilenir (AJAX); tahmini teslim süresi; sipariş geçmişi; restoranın günlük sipariş raporu. | - 4 rol paneli (Müşteri, Mutfak, Kurye, Admin)<br>- 7 Restoran, 27 Menü Ürünü<br>- Canlı sepet ve tahmini teslim süresi (25-35 dk)<br>- AJAX reaktif durum yenileme<br>- `SqliteOrderRepository::getDailyReport()` |
-| **PHP özellikleri** | State deseni, PHP 8.1 enum (sipariş durumu), mesafe hesabı (Haversine), AJAX, PDO ve transaction, JOIN, rol bazlı yetkilendirme. | - State Deseni: `OrderStateInterface` ve 6 durum sınıfı<br>- PHP 8.1 Enum: `OrderStatus`, `CourierStatus`<br>- Mesafe: `HaversineDistanceService`<br>- AJAX Endpoint: `public/api.php`<br>- PDO Transaction: `saveWithTransaction()`<br>- Çoklu JOIN: `getOrderWithDetails()` (5 tablo JOIN)<br>- RBAC: `OrderController::changeStatus()` |
-| **Asgari tablolar** | `users`, `restaurants`, `menu_items`, `orders`, `order_items`, `couriers`, `order_status_log` (en az 6 tablo) | 7 Tablolu 3NF SQLite Şeması (`database/schema.sql` ve `database/app.sqlite`) |
+| **Zorunlu özellikler** | 3 rol (müşteri, restoran, kurye) ve yönetici; en az 3 restoran ve toplam 10 ürün; sepet; her rolün paneli durum değişince otomatik yenilenir (AJAX); tahmini teslim süresi; sipariş geçmişi; restoranın günlük sipariş raporu. | - 4 rol paneli (Müşteri, Mutfak, Kurye, Admin)<br>- 7 Restoran, 27 Menü Ürünü<br>- Canlı sepet ve tahmini teslim süresi (25-35 dk)<br>- AJAX reaktif durum yenileme<br>- `MySqlOrderRepository::getDailyReport()` & `JsonOrderRepository::getDailyReport()` |
+| **PHP özellikleri** | State deseni, PHP 8.1 enum (sipariş durumu), mesafe hesabı (Haversine), AJAX, PDO ve transaction, JOIN, rol bazlı yetkilendirme. | - State Deseni: `OrderStateInterface` ve 6 durum sınıfı<br>- PHP 8.2 Enum: `OrderStatus`, `CourierStatus`, `UserRole`<br>- Mesafe: `HaversineDistanceService`<br>- AJAX Endpoint: `public/index.php` (`/api/*`)<br>- PDO Transaction: `MySqlOrderRepository::saveWithTransaction()`<br>- Çoklu JOIN: `MySqlOrderRepository::getOrderWithDetails()` (5 tablo JOIN)<br>- RBAC: `OrderController::changeStatus()`, `OrderService::assertSessionUserCanAccessOrder()` |
+| **Asgari tablolar** | `users`, `restaurants`, `menu_items`, `orders`, `order_items`, `couriers`, `order_status_log` (en az 6 tablo) | 11 Tablolu 3NF MySQL/MariaDB InnoDB Şeması (`database/schema.sql`, `database/migrations/001..003`) |
 | **Kapsam sınırı** | Harita servisi, canlı konum takibi ve ödeme yok; konumlar sabit koordinat veya mahalle olarak tutulur. | Kadıköy Moda, Kadıköy Rıhtım, Fenerbahçe, Beşiktaş vb. sabit mahalle koordinatları ve 2D şematik ızgara. |
 | **Doğrulama ve Kanıt** | 1. Geçersiz durum geçişinin reddi;<br>2. İki kurye arasında doğru seçimi gösteren birim testi;<br>3. Müşteri panelinin sayfa yenilemeden güncellenmesi. | Arayüzde tek tıkla çalışan **"🎓 3 Zorunlu Kanıt"** test paneli ve konsol testleri (`tests/verify_system.py`) |
 
@@ -39,14 +39,14 @@ Sistem, **Katmanlı Mimari (Layered Architecture)** prensiplerine harfiyen uygun
 | Katman | Görevi | Asla Yapmaz | Bizim Projemizdeki Karşılığı |
 | :--- | :--- | :--- | :--- |
 | **Router / API** | URL ve HTTP metoduna göre ilgili Controller metodunu seçer | İş kuralı veya SQL içermez | `POST /orders/transition` → `OrderController::changeStatus` (`public/api.php`) |
-| **Controller** | `$_POST`/`$_GET` verilerini karşılar, giriş doğrulaması ve RBAC yetki kontrolü yapar, Servisi çağırır, JSON/View döner | SQL sorgusu yazmaz, kurye puanı veya sipariş tutarı hesaplamaz | `OrderController`, `CourierController`, `RestaurantController`, `AuthController` |
-| **Service** | Çekirdek algoritma, durum makinesi (State Machine), Haversine küresel mesafe hesabı ve kurye puanlama mantığı | `$_POST`/`$_GET` doğrudan okumaz, HTML çıktısı üretmez | `OrderStateMachineService`, `CourierAssignmentService`, `HaversineDistanceService`, `ReportService` |
-| **Repository** | Veritabanı sorgularını (PDO transaction, koşullu UPDATE, çoklu JOIN, INSERT) yönetir ve soyutlar | İş kuralı içermez, Controller katmanı ile doğrudan konuşmaz | `OrderRepositoryInterface`, `SqliteOrderRepository`, `CourierRepositoryInterface`, `RestaurantRepositoryInterface` |
+| **Controller** | `Request` / `$_POST` / `$_GET` verilerini karşılar, CSRF & RBAC yetki kontrolü yapar, Servisi çağırır, JSON/View veya `303 Redirect` döner | SQL sorgusu yazmaz, kurye puanı veya sipariş tutarı hesaplamaz | `OrderController`, `HomeController`, `ApiController`, `AuthController` |
+| **Service** | Çekirdek algoritma, durum makinesi (State Machine), Haversine küresel mesafe hesabı, kurye puanlama ve platform özellikleri | `$_POST`/`$_GET` doğrudan okumaz, HTML çıktısı üretmez | `OrderService`, `OrderStateMachineService`, `CourierAssignmentService`, `HaversineDistanceService`, `PlatformFeatureService` |
+| **Repository** | Veritabanı sorgularını (PDO transaction, koşullu UPDATE, çoklu JOIN, INSERT) ve JSON yedeğini soyutlar | İş kuralı içermez, Controller katmanı ile doğrudan konuşmaz | `RepositoryFactory`, `OrderRepositoryInterface`, `MySqlOrderRepository`, `CourierRepositoryInterface`, `MySqlCourierRepository`, `PlatformDataRepositoryInterface`, `MySqlPlatformDataRepository` |
 | **Model** | Veritabanı varlıklarını (Entity) temsil eden saf veri taşıyıcı sınıflardır | Veritabanına doğrudan erişmez, SQL çalıştırmaz | `Order`, `OrderItem`, `Courier`, `Restaurant`, `User`, `MenuItem`, `OrderStatusLog` |
-| **View / UI** | Kullanıcıya HTML/JSON arayüzünü sunar; AJAX ile arka planda veri çeker | Hesaplama yapmaz, veritabanına bağlanmaz | `public/index.html`, `public/js/state.js`, `public/js/app.js` |
+| **View / UI** | Kullanıcıya HTML/JSON arayüzünü sunar; AJAX ile arka planda veri çeker | Hesaplama yapmaz, veritabanına bağlanmaz | `views/*`, `public/index.html`, `public/js/state.js`, `public/js/app.js` |
 
-> **Kontrol Sorusu Yanıtı:** *"Veritabanını değiştirirsek (örneğin SQLite'tan MySQL veya PostgreSQL'e geçilirse) hangi dosyalar değişir?"*  
-> **Cevap:** Yalnızca `src/Repository/` altındaki somut repository sınıfları (`SqliteOrderRepository.php` vb.) değişir. Controller, Service, Model sınıfları ve durum makinesi arayüzlere (`Interface`) bağımlı olduğundan tek bir satır iş kodu bile değişmez.
+> **Kontrol Sorusu Yanıtı:** *"Veritabanını değiştirirsek (örneğin JSON'dan MySQL/MariaDB veya PostgreSQL'e geçilirse) hangi dosyalar değişir?"*  
+> **Cevap:** Yalnızca `src/Repository/` altındaki somut repository sınıfları (`MySqlOrderRepository.php` vb.) ve `RepositoryFactory` değişir. Aşama 3'te JSON'dan MySQL PDO'ya geçilirken Controller, Service ve Model sınıflarındaki iş kuralları değişmeden kalmıştır.
 
 ### Klasör Yapısı
 
@@ -203,11 +203,13 @@ classDiagram
         +getDailySummary(int restaurantId, string date) array
     }
 
-    class SqliteOrderRepository {
+    class MySqlOrderRepository {
         -PDO pdo
-        +save(Order o) void
+        +saveWithTransaction(Order o, array items, OrderStatusLog log) int
         +findById(int id) Order
+        +getOrderWithDetails(int orderId) array
         +updateStatusConditional(int id, OrderStatus oldStatus, OrderStatus newStatus) bool
+        +getDailyReport(int restaurantId, string date) array
     }
 
     class CourierRepositoryInterface {
@@ -217,7 +219,7 @@ classDiagram
         +decrementActiveOrders(int courierId) void
     }
 
-    class SqliteCourierRepository {
+    class MySqlCourierRepository {
         -PDO pdo
         +findAvailableCouriers() array
     }
@@ -263,8 +265,8 @@ classDiagram
     CourierAssignmentService --> AssignmentStrategyInterface : uses Strategy Pattern
     ScoreBasedAssignmentStrategy ..|> AssignmentStrategyInterface : realization
     CourierAssignmentService --> CourierRepositoryInterface : association
-    SqliteOrderRepository ..|> OrderRepositoryInterface : realization
-    SqliteCourierRepository ..|> CourierRepositoryInterface : realization
+    MySqlOrderRepository ..|> OrderRepositoryInterface : realization
+    MySqlCourierRepository ..|> CourierRepositoryInterface : realization
     OrderRepositoryInterface ..> Order : returns/persists
     CourierRepositoryInterface ..> Courier : returns/persists
 ```
@@ -279,11 +281,11 @@ Projemizin çekirdek problemi: **"Siparişin Restoran Tarafından 'HAZIR' Durumu
 sequenceDiagram
     autonumber
     participant R as Restoran Şefi (Web Paneli)
-    participant C as RestaurantController
-    participant S as OrderStateMachineService
+    participant C as OrderController / ApiController
+    participant S as OrderService / StateMachine
     participant CS as CourierAssignmentService
-    participant CR as SqliteCourierRepository
-    participant OR as SqliteOrderRepository
+    participant CR as MySqlCourierRepository
+    participant OR as MySqlOrderRepository
 
     R->>C: POST /orders/mark-ready (orderId: 1042)
     C->>S: applyTransition(1042, OrderStatus::HAZIR)
@@ -319,28 +321,38 @@ sequenceDiagram
 
 ---
 
-## 4. ER Diyagramı ve Normalizasyon (Entity-Relationship)
+## 4. ER Diyagramı ve Normalizasyon (Entity-Relationship — 11 Tablolu 3NF MySQL/InnoDB Şeması)
 
-Gereksinimlerde belirtilen 7 ana tablo (`users`, `restaurants`, `menu_items`, `orders`, `order_items`, `couriers`, `order_status_log`) eksiksiz olarak modellenmiştir.
+Gereksinimlerde belirtilen 7 ana tablo (`users`, `restaurants`, `menu_items`, `orders`, `order_items`, `couriers`, `order_status_log`) ve Aşama 3 platform özellik tabloları (`reviews`, `order_messages`, `user_addresses`, `user_wallets`) `database/schema.sql` ile 1:1 uyumlu biçimde modellenmiştir.
 
 ```mermaid
 erDiagram
+    USERS ||--o{ RESTAURANTS : "sahibi"
     USERS ||--o{ ORDERS : "verir"
-    USERS ||--o{ COURIERS : "profili"
+    USERS ||--o| COURIERS : "profili"
+    USERS ||--o{ REVIEWS : "yazar"
+    USERS ||--o{ ORDER_MESSAGES : "gonderir"
+    USERS ||--o{ USER_ADDRESSES : "kaydeder"
+    USERS ||--|| USER_WALLETS : "cuzdan"
+    USERS ||--o{ ORDER_STATUS_LOG : "degistirir"
     RESTAURANTS ||--o{ MENU_ITEMS : "sunar"
-    RESTAURANTS ||--o{ ORDERS : "alır"
-    COURIERS ||--o{ ORDERS : "taşır"
-    ORDERS ||--o{ ORDER_ITEMS : "içerir"
-    MENU_ITEMS ||--o{ ORDER_ITEMS : "satılır"
-    ORDERS ||--o{ ORDER_STATUS_LOG : "tarihçe"
+    RESTAURANTS ||--o{ ORDERS : "alir"
+    RESTAURANTS ||--o{ REVIEWS : "alir"
+    COURIERS ||--o{ ORDERS : "tasir"
+    ORDERS ||--o{ ORDER_ITEMS : "icerir"
+    MENU_ITEMS ||--o{ ORDER_ITEMS : "satilir"
+    ORDERS ||--o{ ORDER_STATUS_LOG : "tarihce"
+    ORDERS ||--o{ REVIEWS : "puanlanir"
+    ORDERS ||--o{ ORDER_MESSAGES : "sohbet"
 
     USERS {
         int id PK
         string username "UK"
+        string email "UK"
         string password_hash
         string full_name
         string phone
-        string role "CUSTOMER, RESTAURANT, COURIER, ADMIN"
+        string role "customer, restaurant, courier, admin"
         datetime created_at
     }
 
@@ -348,8 +360,11 @@ erDiagram
         int id PK
         int user_id FK
         string name
-        int location_x "Izgara X Koordinatı"
-        int location_y "Izgara Y Koordinatı"
+        int location_x
+        int location_y
+        decimal latitude
+        decimal longitude
+        string neighborhood
         string phone
         boolean is_active
     }
@@ -361,29 +376,39 @@ erDiagram
         string description
         decimal price
         string category
+        string image_url
         boolean is_available
+        datetime created_at
     }
 
     COURIERS {
         int id PK
-        int user_id FK
+        int user_id FK "NULL olabilir"
+        string name
         string vehicle_type "Motor, Bisiklet"
-        int current_x "Canlı Konum X"
-        int current_y "Canlı Konum Y"
-        int active_orders_count "İş Yükü"
-        string status "MUSAIT, MESGUL, OFFLINE"
+        int current_x
+        int current_y
+        decimal latitude
+        decimal longitude
+        string neighborhood
+        int active_orders_count "Is Yuku"
+        string status "musait, mesgul, offline"
+        datetime updated_at
     }
 
     ORDERS {
         int id PK
         int customer_id FK
         int restaurant_id FK
-        int courier_id FK "Null olabilir (Henüz atanmadı)"
-        string status "ALINDI, HAZIRLANIYOR, HAZIR, YOLDA, TESLIM_EDILDI, IPTAL"
+        int courier_id FK "NULL olabilir"
+        string status "alindi..iptal"
+        string delivery_mode "courier, takeaway"
         decimal total_amount
-        int delivery_x "Müşteri Teslimat X"
-        int delivery_y "Müşteri Teslimat Y"
-        datetime estimated_delivery_time
+        int delivery_x
+        int delivery_y
+        decimal delivery_latitude
+        decimal delivery_longitude
+        string estimated_delivery_time
         datetime created_at
     }
 
@@ -391,6 +416,7 @@ erDiagram
         int id PK
         int order_id FK
         int menu_item_id FK
+        string item_name
         int quantity
         decimal unit_price
         decimal subtotal
@@ -398,12 +424,57 @@ erDiagram
 
     ORDER_STATUS_LOG {
         int id PK
-        int order_id FK
+        int order_id FK "NULL olabilir"
         string previous_status
         string new_status
-        string changed_by_user_id FK
+        int changed_by_user_id FK "NULL olabilir"
+        string actor_label
         string comment
         datetime created_at
+    }
+
+    REVIEWS {
+        int id PK
+        int order_id FK "NULL olabilir"
+        int restaurant_id FK
+        int user_id FK
+        int taste_score
+        int speed_score
+        int service_score
+        decimal avg_rating
+        json tags_json
+        string comment
+        datetime created_at
+    }
+
+    ORDER_MESSAGES {
+        int id PK
+        int order_id FK
+        int sender_id FK
+        string sender_role
+        string sender_name
+        string message_text
+        datetime created_at
+    }
+
+    USER_ADDRESSES {
+        int id PK
+        int user_id FK
+        string title
+        string address_desc
+        int location_x
+        int location_y
+        decimal latitude
+        decimal longitude
+        string neighborhood
+        boolean is_default
+        datetime created_at
+    }
+
+    USER_WALLETS {
+        int user_id PK
+        int wallet_points
+        datetime updated_at
     }
 ```
 
@@ -440,15 +511,15 @@ erDiagram
 - **Alternatif:** `CourierAssignmentService` içine sabit formül gömmek veya parametreye göre iç içe formül dallanmaları kurmak.
 - **Neden:** Kurye seçim stratejisi algoritmadan tamamen bağımsız hale getirilmiş olup, çalışma anında (runtime) veya simülasyon testlerinde kolaylıkla farklı bir strateji sınıfı enjekte edilebilir.
 
-### 3. Repository Tasarım Deseni (Zorunlu)
-- **Problem:** İş kurallarının doğrudan SQLite sözdizimi, PDO ve ham SQL sorgularına bağımlı olması halinde veri katmanı değişiminde veya test süreçlerinde kodun kırılması.
-- **Desen:** `OrderRepositoryInterface`, `CourierRepositoryInterface` ve somut SQLite sınıfları geliştirilmiştir.
-- **Alternatif:** Controller ve servislerin doğrudan `PDO::query()` veya `new SQLite3()` çağırması.
-- **Neden:** Veritabanı işlemleri soyutlanmış; birim testlerde gerçek veritabanı yerine Mock/Memory nesneler kullanılabilir hale getirilmiştir.
+### 3. Repository Tasarım Deseni ve `RepositoryFactory` (Zorunlu)
+- **Problem:** İş kurallarının doğrudan SQL sözdizimi, PDO veya JSON dosyalarına bağımlı olması halinde veri katmanı değişiminde veya test süreçlerinde kodun kırılması.
+- **Desen:** `OrderRepositoryInterface`, `CourierRepositoryInterface`, `RestaurantRepositoryInterface`, `UserRepositoryInterface`, `PlatformDataRepositoryInterface` arayüzleri; Aşama 3 somut **`MySql*Repository`** PDO sınıfları ve Aşama 2 **`Json*Repository`** sınıfları `RepositoryFactory` üzerinden sağlanır.
+- **Alternatif:** Controller ve servislerin doğrudan `PDO::query()` çağırması.
+- **Neden:** Veritabanı işlemleri soyutlanmış; birim testlerde `InMemory*` veya bellek içi SQLite PDO, üretimde ise MySQL 8.0 / MariaDB PDO kullanılabilir hale getirilmiştir.
 
 ### 4. Unit of Work & PDO Transaction Deseni (Veri Tutarlılığı)
 - **Problem:** Sipariş oluşturulurken `orders` tablosuna ana kayıt atıldıktan sonra, `order_items` veya `order_status_log` tablolarına yazılırken elektrik kesintisi veya hata olması halinde veritabanında "öksüz" ve tutarsız siparişlerin kalması.
-- **Çözüm:** `SqliteOrderRepository::saveWithTransaction()` metodu içinde PDO `beginTransaction()`, `commit()` ve `rollBack()` mekanizması kurulmuştur:
+- **Çözüm:** `MySqlOrderRepository::saveWithTransaction()` metodu içinde PDO `beginTransaction()`, `commit()` ve `rollBack()` mekanizması kurulmuştur:
   ```php
   $this->pdo->beginTransaction();
   try {
@@ -465,17 +536,16 @@ erDiagram
 
 ### 5. Çoklu JOIN Sorgu Deseni (N+1 Sorgu Probleminin Engellenmesi)
 - **Problem:** Sipariş detayları, restoran bilgisi, müşteri adı, kurye bilgisi ve sipariş kalemlerini ayrı ayrı 5 farklı SQL sorgusuyla çekmek sunucuyu ve veritabanını yorar (N+1 sorgu problemi).
-- **Çözüm:** `SqliteOrderRepository::getOrderWithDetails()` metodu tek bir SQL sorgusu içinde 5 tabloyu `JOIN` eder:
+- **Çözüm:** `MySqlOrderRepository::getOrderWithDetails()` metodu tek bir SQL sorgusu içinde ilişkili tabloları `JOIN` eder:
   ```sql
-  SELECT o.*, u.full_name as customer_name, r.name as restaurant_name,
-         c_user.full_name as courier_name, mi.name as item_name, oi.quantity, oi.subtotal
+  SELECT o.*, u.full_name AS customer_name, r.name AS restaurant_name,
+         c.name AS courier_name, oi.menu_item_id, oi.item_name,
+         oi.quantity, oi.unit_price, oi.subtotal
   FROM orders o
   JOIN users u ON o.customer_id = u.id
   JOIN restaurants r ON o.restaurant_id = r.id
   LEFT JOIN couriers c ON o.courier_id = c.id
-  LEFT JOIN users c_user ON c.user_id = c_user.id
   LEFT JOIN order_items oi ON o.id = oi.order_id
-  LEFT JOIN menu_items mi ON oi.menu_item_id = mi.id
   WHERE o.id = :order_id
   ```
 
@@ -560,12 +630,12 @@ Sistem için hazırlanan 5 adet detaylı ekran çizimi `docs/wireframes/` klasö
 | Issue # | Görev / Kullanıcı Hikâyesi (User Story) | İlgili Katman / Dosya | Durum (Sütun) |
 |---|---|---|---|
 | **#1** | PSR-4 Composer iskeleti ve temel dizin yapısının kurulması | `composer.json`, `src/` | `[Bitti]` |
-| **#2** | 7 Tablolu 3NF SQLite şemasının ve DDL scriptlerinin hazırlanması | `database/schema.sql` | `[Bitti]` |
+| **#2** | 11 Tablolu 3NF MySQL/InnoDB şemasının, `migrations/001..003` ve `seed.sql` / `bin/migrate.php` betiklerinin hazırlanması | `database/schema.sql`, `database/migrations/`, `bin/` | `[Bitti]` |
 | **#3** | Sipariş durum makinesi (State Pattern) ve geçersiz geçiş kural motoru | `src/Service/State/*` | `[Bitti]` |
 | **#4** | Haversine küresel mesafe ve ağırlıklı iş yükü kurye atama algoritması | `src/Service/Courier/*` | `[Bitti]` |
-| **#5** | PDO Transaction (`saveWithTransaction`) ve 5-tablolu JOIN sorguları | `src/Repository/*` | `[Bitti]` |
-| **#6** | Müşteri, Mutfak, Kurye ve Yönetici için reaktif AJAX arayüzleri | `public/index.html`, `js/` | `[Bitti]` |
-| **#7** | Restoran günlük ciro/satış raporu endpointi ve görünümü | `src/Service/ReportService.php` | `[Bitti]` |
+| **#5** | PDO Transaction (`MySqlOrderRepository::saveWithTransaction`) ve çoklu JOIN sorguları | `src/Repository/MySql/*` | `[Bitti]` |
+| **#6** | Müşteri, Mutfak, Kurye ve Yönetici için reaktif AJAX arayüzleri | `public/index.html`, `public/js/*` | `[Bitti]` |
+| **#7** | Restoran günlük ciro/satış raporu endpointi ve görünümü | `OrderService::getDailySummary()` | `[Bitti]` |
 | **#8** | Şartnamedeki 3 Zorunlu Kanıt için otomatik birim ve entegrasyon testleri | `tests/verify_system.py` | `[Bitti]` |
 
 ### Kilometre Taşları (Milestones)
@@ -652,10 +722,10 @@ TUM RESMI SARTNAME KRITERLERI VE SUNUM KANITLARI BASARIYLA DOGRULANDI!
 |---|---|---|---|
 | **Zorluk** | 4 / 5 Seviyesi | Karşılandı | State & Strategy pattern, Haversine, RBAC |
 | **Rol Sayısı** | 3 Rol (Müşteri, Restoran, Kurye) + Yönetici | 4 Ayrık Panel Mevcut | `public/index.html` (Rol değiştirici) |
-| **Restoran / Ürün Kotası** | En az 3 restoran, toplam 10 ürün | 7 Restoran, 27 Ürün | `database/schema.sql`, `app.sqlite` |
+| **Restoran / Ürün Kotası** | En az 3 restoran, toplam 10 ürün | 7 Restoran, 27 Ürün | `database/schema.sql`, `database/seed.sql`, `bin/seed.php` |
 | **Çekirdek Algoritma** | Durum Makinesi + Kurye Atama | Eksiksiz Uygulandı | `OrderStateMachineService`, `CourierAssignmentService` |
 | **Mesafe Formülü** | Mesafe hesabı (Haversine) | Tam Uyumlu ($R=6371\text{ km}$) | `src/Service/HaversineDistanceService.php` |
-| **Asgari Tablolar** | En az 6-7 tablo (`users`, `restaurants`, `menu_items`, `orders`, `order_items`, `couriers`, `order_status_log`) | 7 Tablo 3NF | `database/schema.sql` |
-| **Veritabanı İşlemleri** | PDO Transaction & JOIN | Tam Uyumlu | `SqliteOrderRepository::saveWithTransaction()` & `getOrderWithDetails()` |
+| **Asgari Tablolar** | En az 6-7 tablo (`users`, `restaurants`, `menu_items`, `orders`, `order_items`, `couriers`, `order_status_log`) | 11 Tablo 3NF (InnoDB) | `database/schema.sql`, `database/migrations/001..003` |
+| **Veritabanı İşlemleri** | PDO Transaction & JOIN | Tam Uyumlu | `MySqlOrderRepository::saveWithTransaction()` & `getOrderWithDetails()` |
 | **Kapsam Sınırı** | Harita API / canlı GPS / ödeme yok; sabit koordinatlar | Sabit Mahalle Koordinatları | Kadıköy, Moda, Rıhtım, Fenerbahçe, Beşiktaş |
 | **Arayüz Kanıt Paneli** | 3 Kanıtın canlı gösterimi | Canlı İnteraktif Panel | Üst menüde **"🎓 3 Zorunlu Kanıt"** butonu ve modalı |

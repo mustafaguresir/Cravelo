@@ -9,9 +9,14 @@ use App\Model\MenuItem;
 use App\Repository\CourierRepositoryInterface;
 use App\Repository\Json\JsonCourierRepository;
 use App\Repository\Json\JsonOrderRepository;
+use App\Repository\Json\JsonPlatformDataRepository;
 use App\Repository\Json\JsonRestaurantRepository;
 use App\Repository\Json\JsonUserRepository;
+use App\Repository\MySql\MySqlOrderRepository;
+use App\Repository\MySql\MySqlPlatformDataRepository;
 use App\Repository\OrderRepositoryInterface;
+use App\Repository\PlatformDataRepositoryInterface;
+use App\Repository\RepositoryFactory;
 use App\Repository\RestaurantRepositoryInterface;
 use App\Repository\UserRepositoryInterface;
 use App\Storage\JsonStorageHelper;
@@ -36,12 +41,9 @@ final class PlatformFeatureService
     private RestaurantRepositoryInterface $restaurantRepo;
     private CourierRepositoryInterface $courierRepo;
     private UserRepositoryInterface $userRepo;
+    private PlatformDataRepositoryInterface $platformDataRepo;
     private OrderService $orderService;
     private string $storageDir;
-    private string $reviewsFile;
-    private string $messagesFile;
-    private string $profilesFile;
-    private string $auditLogFile;
     private string $dispatchLockFile;
 
     public function __construct(
@@ -50,33 +52,49 @@ final class PlatformFeatureService
         ?CourierRepositoryInterface $courierRepo = null,
         ?UserRepositoryInterface $userRepo = null,
         ?OrderService $orderService = null,
-        ?string $storageDir = null
+        ?string $storageDir = null,
+        ?PlatformDataRepositoryInterface $platformDataRepo = null
     ) {
         $this->storageDir = $storageDir ?? (dirname(__DIR__, 2) . '/storage');
-        $this->orderRepo = $orderRepo ?? new JsonOrderRepository(
-            $this->storageDir . '/orders.json',
-            $this->storageDir . '/restaurants.json',
-            $this->storageDir . '/users.json',
-            $this->storageDir . '/couriers.json'
-        );
-        $this->restaurantRepo = $restaurantRepo ?? new JsonRestaurantRepository(
-            $this->storageDir . '/restaurants.json',
-            $this->storageDir . '/menu_items.json'
-        );
-        $this->courierRepo = $courierRepo ?? new JsonCourierRepository($this->storageDir . '/couriers.json');
-        $this->userRepo = $userRepo ?? new JsonUserRepository($this->storageDir . '/users.json');
+        if ($storageDir !== null) {
+            $this->orderRepo = $orderRepo ?? new JsonOrderRepository(
+                $this->storageDir . '/orders.json',
+                $this->storageDir . '/restaurants.json',
+                $this->storageDir . '/users.json',
+                $this->storageDir . '/couriers.json'
+            );
+            $this->restaurantRepo = $restaurantRepo ?? new JsonRestaurantRepository(
+                $this->storageDir . '/restaurants.json',
+                $this->storageDir . '/menu_items.json'
+            );
+            $this->courierRepo = $courierRepo ?? new JsonCourierRepository($this->storageDir . '/couriers.json');
+            $this->userRepo = $userRepo ?? new JsonUserRepository($this->storageDir . '/users.json');
+            $this->platformDataRepo = $platformDataRepo ?? new JsonPlatformDataRepository($this->storageDir);
+        } else {
+            $this->orderRepo = $orderRepo ?? RepositoryFactory::orderRepository();
+            $this->restaurantRepo = $restaurantRepo ?? RepositoryFactory::restaurantRepository();
+            $this->courierRepo = $courierRepo ?? RepositoryFactory::courierRepository();
+            $this->userRepo = $userRepo ?? RepositoryFactory::userRepository();
+            if ($platformDataRepo !== null) {
+                $this->platformDataRepo = $platformDataRepo;
+            } elseif ($this->orderRepo instanceof MySqlOrderRepository) {
+                $this->platformDataRepo = new MySqlPlatformDataRepository();
+            } elseif ($this->orderRepo instanceof JsonOrderRepository) {
+                $this->platformDataRepo = new JsonPlatformDataRepository($this->storageDir);
+            } else {
+                $this->platformDataRepo = RepositoryFactory::platformDataRepository();
+            }
+        }
+
         $this->orderService = $orderService ?? new OrderService(
             orderRepo: $this->orderRepo,
             restaurantRepo: $this->restaurantRepo,
             courierRepo: $this->courierRepo,
             userRepo: $this->userRepo,
             auditLogFile: $this->storageDir . '/audit_logs.json',
-            dispatchLockFile: $this->storageDir . '/dispatch.lock'
+            dispatchLockFile: $this->storageDir . '/dispatch.lock',
+            platformDataRepo: $this->platformDataRepo
         );
-        $this->reviewsFile = $this->storageDir . '/reviews.json';
-        $this->messagesFile = $this->storageDir . '/messages.json';
-        $this->profilesFile = $this->storageDir . '/user_profiles.json';
-        $this->auditLogFile = $this->storageDir . '/audit_logs.json';
         $this->dispatchLockFile = $this->storageDir . '/dispatch.lock';
     }
 
@@ -516,23 +534,16 @@ final class PlatformFeatureService
         }
 
         $user = $this->userRepo->findById($userId);
-        $profiles = file_exists($this->profilesFile) ? JsonStorageHelper::read($this->profilesFile) : [];
-        $profile = null;
-        foreach ($profiles as $row) {
-            if ((int)($row['user_id'] ?? 0) === $userId) {
-                $profile = $row;
-                break;
-            }
-        }
+        $profile = $this->platformDataRepo->getUserProfile($userId);
 
         return [
             'user_id' => $userId,
             'fullName' => $user !== null ? $user->fullName : (string)($sessionUser['fullName'] ?? ''),
             'phone' => $user !== null ? $user->phone : (string)($sessionUser['phone'] ?? ''),
             'email' => $user !== null ? ($user->email ?? '') : (string)($sessionUser['email'] ?? ''),
-            'wallet_points' => is_array($profile) && isset($profile['wallet_points']) ? (int)$profile['wallet_points'] : 145,
-            'addresses' => is_array($profile) && is_array($profile['addresses'] ?? null) ? $profile['addresses'] : [],
-            'active_location' => is_array($profile) && is_array($profile['active_location'] ?? null) ? $profile['active_location'] : null,
+            'wallet_points' => $profile['wallet_points'],
+            'addresses' => $profile['addresses'],
+            'active_location' => $profile['active_location'],
         ];
     }
 
@@ -614,33 +625,18 @@ final class PlatformFeatureService
             ];
         }
 
-        $saved = JsonStorageHelper::update($this->profilesFile, static function (array $records) use ($userId, $sanitized, $activeLocation): array {
-            $found = -1;
-            foreach ($records as $i => $row) {
-                if ((int)($row['user_id'] ?? 0) === $userId) {
-                    $found = $i;
-                    break;
-                }
-            }
-            $entry = $found >= 0 ? $records[$found] : ['user_id' => $userId, 'wallet_points' => 145];
-            $entry['addresses'] = $sanitized;
-            if ($activeLocation !== null) {
-                $entry['active_location'] = [
-                    'x' => (int)($activeLocation['x'] ?? 18),
-                    'y' => (int)($activeLocation['y'] ?? 14),
-                    'lat' => round((float)($activeLocation['lat'] ?? 40.9840), 6),
-                    'lon' => round((float)($activeLocation['lon'] ?? 29.0270), 6),
-                    'name' => substr(trim((string)($activeLocation['name'] ?? 'Evim (Moda)')), 0, 80),
-                ];
-            }
-            $entry['updated_at'] = date('Y-m-d H:i:s');
-            if ($found >= 0) {
-                $records[$found] = $entry;
-            } else {
-                $records[] = $entry;
-            }
-            return ['data' => $records, 'result' => $entry];
-        });
+        $normalizedLoc = null;
+        if ($activeLocation !== null) {
+            $normalizedLoc = [
+                'x' => (int)($activeLocation['x'] ?? 18),
+                'y' => (int)($activeLocation['y'] ?? 14),
+                'lat' => round((float)($activeLocation['lat'] ?? 40.9840), 6),
+                'lon' => round((float)($activeLocation['lon'] ?? 29.0270), 6),
+                'name' => substr(trim((string)($activeLocation['name'] ?? 'Evim (Moda)')), 0, 80),
+            ];
+        }
+
+        $saved = $this->platformDataRepo->saveUserAddresses($userId, $sanitized, $normalizedLoc);
 
         return [
             'status' => 'success',
@@ -697,34 +693,19 @@ final class PlatformFeatureService
 
         $authorName = (string)($sessionUser['fullName'] ?? $sessionUser['username'] ?? 'Cravelo Müşterisi');
 
-        $savedReview = JsonStorageHelper::update($this->reviewsFile, static function (array $records) use ($orderId, $restaurantId, $userId, $authorName, $taste, $speed, $service, $avg, $comment, $tags): array {
-            $maxId = 0;
-            foreach ($records as $row) {
-                $rid = (int)($row['id'] ?? 0);
-                if ($rid > $maxId) {
-                    $maxId = $rid;
-                }
-                if ($orderId > 0 && (int)($row['order_id'] ?? 0) === $orderId && (int)($row['user_id'] ?? 0) === $userId) {
-                    throw new InvalidArgumentException('Bu sipariş için daha önce değerlendirme yaptınız.');
-                }
-            }
-            $entry = [
-                'id' => $maxId + 1,
-                'order_id' => $orderId,
-                'restaurant_id' => $restaurantId,
-                'user_id' => $userId,
-                'author' => $authorName,
-                'taste' => $taste,
-                'speed' => $speed,
-                'service' => $service,
-                'rating' => $avg,
-                'tags' => $tags,
-                'comment' => $comment,
-                'created_at' => date('Y-m-d H:i:s'),
-            ];
-            array_unshift($records, $entry);
-            return ['data' => $records, 'result' => $entry];
-        });
+        $savedReview = $this->platformDataRepo->addReview([
+            'order_id' => $orderId,
+            'restaurant_id' => $restaurantId,
+            'user_id' => $userId,
+            'author' => $authorName,
+            'taste' => $taste,
+            'speed' => $speed,
+            'service' => $service,
+            'rating' => $avg,
+            'tags' => $tags,
+            'comment' => $comment,
+            'created_at' => date('Y-m-d H:i:s'),
+        ]);
 
         // Sunucu tarafında +25 Cravelo Puan ödülü işle
         $newPoints = $this->adjustWalletPoints($userId, 25);
@@ -753,10 +734,7 @@ final class PlatformFeatureService
      */
     public function getReviews(?int $restaurantId = null): array
     {
-        $all = file_exists($this->reviewsFile) ? JsonStorageHelper::read($this->reviewsFile) : [];
-        $filtered = ($restaurantId !== null && $restaurantId > 0)
-            ? array_values(array_filter($all, static fn(array $r): bool => (int)($r['restaurant_id'] ?? 0) === $restaurantId))
-            : $all;
+        $filtered = $this->platformDataRepo->getReviews($restaurantId);
 
         return [
             'status' => 'success',
@@ -779,16 +757,10 @@ final class PlatformFeatureService
         }
         $this->orderService->assertSessionUserCanAccessOrder($sessionUser, $order);
 
-        $all = file_exists($this->messagesFile) ? JsonStorageHelper::read($this->messagesFile) : [];
-        $orderMsgs = array_values(array_filter(
-            $all,
-            static fn(array $m): bool => (int)($m['order_id'] ?? 0) === $orderId
-        ));
-
         return [
             'status' => 'success',
             'order_id' => $orderId,
-            'messages' => $orderMsgs,
+            'messages' => $this->platformDataRepo->getOrderMessages($orderId),
         ];
     }
 
@@ -818,30 +790,15 @@ final class PlatformFeatureService
         $senderRole = (string)($sessionUser['role'] ?? 'customer');
         $senderName = (string)($sessionUser['fullName'] ?? $sessionUser['username'] ?? 'Kullanıcı');
 
-        $saved = JsonStorageHelper::update($this->messagesFile, static function (array $records) use ($orderId, $senderId, $senderRole, $senderName, $cleanText): array {
-            $maxId = 0;
-            foreach ($records as $row) {
-                $mid = (int)($row['id'] ?? 0);
-                if ($mid > $maxId) {
-                    $maxId = $mid;
-                }
-            }
-            $entry = [
-                'id' => $maxId + 1,
-                'order_id' => $orderId,
-                'sender_id' => $senderId,
-                'sender_role' => $senderRole,
-                'sender_name' => $senderName,
-                'text' => $cleanText,
-                'time' => date('H:i'),
-                'created_at' => date('Y-m-d H:i:s'),
-            ];
-            $records[] = $entry;
-            if (count($records) > 1000) {
-                $records = array_slice($records, -1000);
-            }
-            return ['data' => $records, 'result' => $entry];
-        });
+        $saved = $this->platformDataRepo->addOrderMessage([
+            'order_id' => $orderId,
+            'sender_id' => $senderId,
+            'sender_role' => $senderRole,
+            'sender_name' => $senderName,
+            'text' => $cleanText,
+            'time' => date('H:i'),
+            'created_at' => date('Y-m-d H:i:s'),
+        ]);
 
         return [
             'status' => 'success',
@@ -883,7 +840,7 @@ final class PlatformFeatureService
      */
     private function getReviewSummaryByRestaurant(): array
     {
-        $all = file_exists($this->reviewsFile) ? JsonStorageHelper::read($this->reviewsFile) : [];
+        $all = $this->platformDataRepo->getReviews(null);
         $buckets = [];
         foreach ($all as $r) {
             $rId = (int)($r['restaurant_id'] ?? 0);
@@ -909,47 +866,11 @@ final class PlatformFeatureService
 
     private function adjustWalletPoints(int $userId, int $delta): int
     {
-        return (int)JsonStorageHelper::update($this->profilesFile, static function (array $records) use ($userId, $delta): array {
-            $found = -1;
-            foreach ($records as $i => $row) {
-                if ((int)($row['user_id'] ?? 0) === $userId) {
-                    $found = $i;
-                    break;
-                }
-            }
-            $entry = $found >= 0 ? $records[$found] : ['user_id' => $userId, 'wallet_points' => 145, 'addresses' => []];
-            $current = (int)($entry['wallet_points'] ?? 145);
-            $next = max(0, $current + $delta);
-            $entry['wallet_points'] = $next;
-            $entry['updated_at'] = date('Y-m-d H:i:s');
-            if ($found >= 0) {
-                $records[$found] = $entry;
-            } else {
-                $records[] = $entry;
-            }
-            return ['data' => $records, 'result' => $next];
-        });
+        return $this->platformDataRepo->adjustWalletPoints($userId, $delta);
     }
 
     private function appendAudit(string $action, string $user, string $detail): void
     {
-        try {
-            $entry = [
-                'time' => date('H:i:s'),
-                'created_at' => date('Y-m-d H:i:s'),
-                'action' => $action,
-                'user' => $user,
-                'detail' => $detail,
-            ];
-            JsonStorageHelper::update($this->auditLogFile, static function (array $records) use ($entry): array {
-                array_unshift($records, $entry);
-                if (count($records) > 200) {
-                    $records = array_slice($records, 0, 200);
-                }
-                return ['data' => $records, 'result' => true];
-            });
-        } catch (\Throwable $e) {
-            error_log('[PlatformFeatureService::appendAudit] ' . $e->getMessage());
-        }
+        $this->platformDataRepo->appendAuditLog($action, $user, $detail);
     }
 }

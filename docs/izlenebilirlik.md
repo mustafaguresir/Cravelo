@@ -1,6 +1,6 @@
-# Cravelo — Aşama 2 İzlenebilirlik Matrisi (Traceability Matrix)
+# Cravelo — Aşama 3 İzlenebilirlik Matrisi (Traceability Matrix)
 
-Bu belge, **Aşama 1** Yazılım Gereksinim Şartnamesi (`docs/srs.md`) içerisinde tanımlanan Kullanıcı Hikâyeleri (User Stories - US), Fonksiyonel Gereksinimler (FR) ve Fonksiyonel Olmayan Gereksinimler (NFR) ile **Aşama 2** kapsamında yazılan **54 adet PHPUnit 11 birim testi (247 assertion)**, çekirdek kural, sınır ve entegrasyon testlerinin birebir eşleştirmesini ve mutasyon testi laboratuvar kanıtlarını içerir. (**Geliştirici:** Mustafa Güreşir)
+Bu belge, Yazılım Gereksinim Şartnamesi (`docs/srs.md`) içerisinde tanımlanan Kullanıcı Hikâyeleri (User Stories - US), Fonksiyonel Gereksinimler (FR) ve Fonksiyonel Olmayan Gereksinimler (NFR) ile **Aşama 3** kapsamında çalışan **62 adet PHPUnit 11 birim/entegrasyon testi (303 assertion)** dâhil toplam **368 otomatik testin** birebir eşleştirmesini ve mutasyon testi laboratuvar kanıtlarını içerir. (**Geliştirici:** Mustafa Güreşir)
 
 ---
 
@@ -30,12 +30,12 @@ Aşağıdaki tablo, `docs/srs.md` belgesindeki FR-01 ila FR-16 numaralandırmas�
 | **FR-05** | **US-03** | **Ağırlıklı Kurye Puanlama Formülü:** Müsait kuryeler $Puan = Mesafe + 2 \times AktifSipariş$ formülüyle puanlanır; eşitlikte aktif siparişi az olan seçilir. | `CourierAssignmentStrategyTest::testLowerWorkloadCourierIsSelectedOverCloserBusyCourier`<br>`CourierAssignmentStrategyTest::testEqualScorePrefersLowerActiveOrders` | **Çekirdek Algoritma & Eşitlik Kuralı** | ✅ GEÇTİ |
 | **FR-06** | **US-03** | **Kurye Seçim Test Doğrulaması:** Yakında ama meşgul olan Ali (0.71 km, 2 sipariş $\rightarrow$ 4.71) yerine, uzakta ama boşta olan Veli (1.31 km, 0 sipariş $\rightarrow$ 1.31) seçilmelidir. | `CourierAssignmentStrategyTest::testSameDistanceDifferentWorkloadSelectsIdleCourier`<br>`verify_system.py::test_proof_2` | **Eşitlik & Öncelik (Sunum Kanıtı 2)** | ✅ GEÇTİ |
 | **FR-07** | **US-03** | **Müsait Kurye Yoksa Bekleme Kuyruğu:** Bölgede uygun kurye kalmadığında sistem çökmeyip `NoAvailableCourierException` fırlatarak siparişi hazır kuyruğunda tutar. | `CourierAssignmentStrategyTest::testEmptyCandidatesListThrowsException` | Sınır Durumu / Kuyruk | ✅ GEÇTİ |
-| **FR-08** | **US-04** | **Veri Saklama (Asgari 7 Varlık / JSON Deposu):** Aşama 2 gereği ilişkisel veriler SQL veritabanı olmaksızın `storage/*.json` dosyalarında 7 ana varlık modeline uygun saklanır. | `JsonStorageFlockTest::testAtomicWriteAndReadWithFlock`<br>`verify_system.py::test_proof_4` | Depolama Bütünlüğü | ✅ GEÇTİ |
-| **FR-09** | **US-04** | **Atomik Dosya İşlemleri (flock & Transaction):** Veri yazımları `flock(LOCK_EX)` dosya kilidi ve `.tmp` atomik dosya değişimi ile yarış durumlarına karşı korunur. | `JsonStorageFlockTest::testFlockExclusiveLockRejectsConcurrentNonBlockingLock`<br>`JsonStorageFlockTest::testAtomicWritePreservesOriginalFileIfWriteFails` | Eşzamanlılık / Atomiklik | ✅ GEÇTİ |
-| **FR-10** | **US-04** | **Çoklu Nesne İlişkileri:** Sipariş, müşteri, restoran, kurye ve menü kalemleri 5 ilişkili nesne halinde taranıp `OrderService` üzerinden yönetilir. | `OrderControllerTest::testOrderLifecycleStateTransitions`<br>`JsonOrderRepositoryTest::testFindByIdWithRelations` | İlişkisel Bütünlük | ✅ GEÇTİ |
-| **FR-11** | **US-03 / US-04** | **Eşzamanlı Kurye Seçimi Koruması:** İki siparişin aynı kuryeyi aynı anda kapmasını önleyen atomik kilit, koşullu durum güncellemesi ve iş yükü artırımı denetlenir. | `JsonStorageFlockTest::testFlockExclusiveLockRejectsConcurrentNonBlockingLock`<br>`JsonOrderRepositoryTest::testConditionalStatusUpdatePreventsStaleOverwrite`<br>`CourierAssignmentStrategyTest::testWorkloadIncrement` | Concurrency Guard | ✅ GEÇTİ |
+| **FR-08** | **US-04** | **İlişkisel Veri Saklama (11 InnoDB Tablo + JSON Yedeği):** MySQL/MariaDB 3NF şeması (`database/schema.sql`, `migrations/001..003`) 11 tablo ve `seed.sql` Bcrypt verisiyle yönetilir; `.env` yokken JSON deposu devrededir. | `PdoMySqlRepositoriesTest::testMigrationSqlFilesExistAndSeedSqlUsesValidHash123Bcrypt`<br>`JsonStorageFlockTest::testAtomicWriteAndReadWithFlock`<br>`test_platform_features.js` (Test 14–15) | Şema & Depolama Bütünlüğü | ✅ GEÇTİ |
+| **FR-09** | **US-04** | **PDO Transaction & Atomik İşlemler:** Sipariş + kalem + denetim kaydı PDO `beginTransaction()`/`commit()`/`rollBack()` ile, JSON yedeği `flock(LOCK_EX)` ve `.tmp` takasıyla atomik yazılır. | `PdoMySqlRepositoriesTest::testTransactionRollbackLeavesZeroOrphanOrderRows`<br>`JsonStorageFlockTest::testAtomicWritePreservesOriginalFileIfWriteFails` | Atomiklik & Rollback | ✅ GEÇTİ |
+| **FR-10** | **US-04** | **Çoklu Tablo SQL JOIN Sorgusu:** Sipariş, müşteri, restoran, kurye ve menü kalemleri `MySqlOrderRepository::getOrderWithDetails()` ile tek JOIN sorgusunda çekilir. | `PdoMySqlRepositoriesTest::testSaveWithTransactionAndMultiTableJoinDetails`<br>`OrderControllerTest::testOrderLifecycleStateTransitions`<br>`JsonOrderRepositoryTest::testFindByIdWithRelations` | İlişkisel JOIN Bütünlüğü | ✅ GEÇTİ |
+| **FR-11** | **US-03 / US-04** | **Eşzamanlı Kurye Seçimi & Koşullu Durum Koruması:** Çift atanmayı önleyen SQL koşullu `UPDATE ... WHERE status = :expected`, atomik iş yükü artırımı ve dosya kilidi denetlenir. | `PdoMySqlRepositoriesTest::testConditionalStatusUpdateAndDailyReportSqlAggregation`<br>`JsonStorageFlockTest::testFlockExclusiveLockRejectsConcurrentNonBlockingLock`<br>`CourierAssignmentStrategyTest::testWorkloadIncrement` | Concurrency Guard | ✅ GEÇTİ |
 | **FR-12** | **US-01** | **Sayfa Yenilemesiz Canlı Takip & AJAX:** Müşteri takip paneli F5 yapılmaksızın tek giriş noktası (`/api/order-status`, `/api/kds-orders`, `/api/courier-tasks`) üzerinden `fetch()` ile senkronize olur; beklenmeyen HTTP hatasında uyarı gösterir. | `public/js/app.js` (`craveloApiFetch`)<br>`public/js/state.js`<br>`verify_system.py::test_proof_3` | **Canlı Senkronizasyon (Sunum Kanıtı 3)** | ✅ GEÇTİ |
-| **FR-13** | **US-02** | **Restoran Günlük Satış Raporu:** Restoran mutfak panelinde o gün teslim edilen siparişlerin adedi ve toplam cirosu dinamik hesaplanır. | `/api?action=daily_report`<br>`OrderControllerTest::testDailySummaryCalculation`<br>`JsonOrderRepositoryTest::testDailyReportFiltersByRestaurantAndDate` | Raporlama & Agregasyon | ✅ GEÇTİ |
+| **FR-13** | **US-02** | **Restoran Günlük Satış Raporu:** Restoran mutfak panelinde o gün teslim edilen siparişlerin adedi ve toplam cirosu SQL `SUM`/`COUNT` veya JSON agregasyonuyla hesaplanır. | `/api?action=daily_report`<br>`PdoMySqlRepositoriesTest::testConditionalStatusUpdateAndDailyReportSqlAggregation`<br>`OrderControllerTest::testDailySummaryCalculation`<br>`JsonOrderRepositoryTest::testDailyReportFiltersByRestaurantAndDate` | Raporlama & Agregasyon | ✅ GEÇTİ |
 | **FR-14** | **US-02** | **Restoran ve Ürün Sayısı Kotası:** Sistem en az 3 restoran ve en az 10 ürün barındırmalıdır (Projemizde 7 restoran ve `bin/seed.php` ile 24 / SPA ile 27 ürün aktiftir). | `verify_system.py::test_proof_5` | Kota Denetimi | ✅ GEÇTİ |
 | **FR-15** | **US-04** | **Parola Güvenliği (password_hash & verify):** Parolalar Bcrypt ile tuzlanarak hash'lenir; asla düz metin saklanmaz. Tek korumalı yönetici (`admin_mustafa` — Mustafa Güreşir) tohumlanmıştır. | `SecurityAndAuthTest::testUserPasswordHashingAndVerification`<br>`SecurityAndAuthTest::testCannotRegisterAdminUser`<br>`SecurityAndAuthTest::testNonCustomerRegistrationThrowsException` | Güvenlik / Rol Kilidi | ✅ GEÇTİ |
 | **FR-16** | **US-04** | **Girdi Sınır Denetimi (Boundary Values):** 3 karakterden kısa kullanıcı adı ve 6 karakterden kısa parola girişleri bağımsız testlerle reddedilir; geçerliler onaylanır. | `SecurityAndAuthTest::testUsernameShorterThanThreeCharsThrowsException`<br>`SecurityAndAuthTest::testUsernameWithThreeCharsIsAccepted`<br>`SecurityAndAuthTest::testPasswordShorterThanSixCharsThrowsException`<br>`SecurityAndAuthTest::testPasswordWithSixCharsIsAccepted` | **Ayrık Sınır Değer Testleri** | ✅ GEÇTİ |
@@ -235,20 +235,24 @@ OK (1 test, 2 assertions)
 
 ## 🚀 6. Hızlı Doğrulama Komutları
 
-Sistemdeki **360 otomatik test** ve **PHPStan Seviye 5 statik analizi** tek komutla veya toplu betikle doğrulanabilir:
+Sistemdeki **368 otomatik test** ve **PHPStan Seviye 5 statik analizi** tek komutla veya toplu betikle doğrulanabilir:
 
 ```bash
-# 1. PHPUnit 11 Birim Testleri (54 Test, 247 Assertion — InMemory + izole JSON depolar):
+# 1. MySQL Migration & Tohumlama (.env DB_DRIVER=mysql ayarlıyken):
+php bin/migrate.php
+php bin/seed_db.php --fresh
+
+# 2. PHPUnit 11 Birim & PDO Entegrasyon Testleri (62 Test, 303 Assertion):
 vendor/bin/phpunit --testdox
 
-# 2. PHPStan Statik Analiz (Seviye 5 — 0 Hata):
-vendor/bin/phpstan analyse
+# 3. PHPStan Statik Analiz (Seviye 5 — 0 Hata):
+vendor/bin/phpstan analyse --memory-limit=512M --no-progress
 
-# 3. Python Çekirdek Şartname, Mimari Akış ve 3 Zorunlu Kanıt Testleri (59 Test):
+# 4. Python Çekirdek Şartname, Mimari Akış ve 3 Zorunlu Kanıt Testleri (59 Test):
 python tests/test_architectural_flows.py
 python tests/run_all_cmd_tests.py
 python tests/verify_system.py
 
-# 4. Tüm PHPUnit, PHPStan, PHP, Python ve Node.js testlerini birleştiren toplu batch dosyası:
+# 5. Tüm PHPUnit, PHPStan, PHP, Python ve Node.js testlerini birleştiren toplu batch dosyası:
 TESTLERI_CALISTIR.bat
 ```

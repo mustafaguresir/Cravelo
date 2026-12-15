@@ -9,7 +9,7 @@ use App\Core\Response;
 use App\Core\Session;
 use App\Core\View;
 use App\Enum\UserRole;
-use App\Repository\Json\JsonUserRepository;
+use App\Repository\RepositoryFactory;
 use App\Repository\UserRepositoryInterface;
 use App\Service\AuthService;
 
@@ -41,7 +41,7 @@ final class AuthController extends Controller
         ?AuthService $authService = null,
         ?UserRepositoryInterface $userRepo = null
     ) {
-        $resolvedRepo = $userRepo ?? new JsonUserRepository();
+        $resolvedRepo = $userRepo ?? RepositoryFactory::userRepository();
         $this->authService = $authService ?? new AuthService($resolvedRepo);
     }
 
