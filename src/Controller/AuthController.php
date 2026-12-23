@@ -52,6 +52,11 @@ final class AuthController extends Controller
             return;
         }
 
+        if (!headers_sent()) {
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+            header('Pragma: no-cache');
+        }
+
         $html = View::render('auth/login', [
             'pageTitle' => 'Giriş Yap — Cravelo',
             'oldUsername' => Session::getOldInput('username'),
@@ -106,6 +111,11 @@ final class AuthController extends Controller
         if (Session::has('user')) {
             Response::redirect($request->url('/'), 303);
             return;
+        }
+
+        if (!headers_sent()) {
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+            header('Pragma: no-cache');
         }
 
         $html = View::render('auth/register', [
@@ -264,6 +274,7 @@ final class AuthController extends Controller
         Session::destroy();
         Session::start();
         Session::regenerate();
+        Session::getCsrfToken();
         Session::setFlash('info', 'Oturumunuz güvenli biçimde sonlandırıldı.');
         Response::redirect($request->url('/login'), 303);
     }

@@ -15,7 +15,7 @@
                     <span class="live-pulse-dot"></span> Canlı KDS Hattı Aktif
                 </div>
                 <span class="status-pill warning" title="Aktif Restoran Değerlendirmesi">
-                    <i class="fa-solid fa-star"></i> <strong id="kpi-res-rating">4.9 ⭐</strong>
+                    <i class="fa-solid fa-star"></i> <strong id="kpi-res-rating">4.9</strong>
                 </span>
                 <button type="button" class="btn btn-sm btn-success" id="kds-rest-active-btn" onclick="toggleCurrentRestaurantActive()" style="border-radius:9999px;" title="Restoran Sipariş Alım Durumu">
                     <i class="fa-solid fa-store"></i> <span>Şube Açık</span>

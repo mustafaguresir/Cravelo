@@ -250,6 +250,9 @@
     if (typeof global.craveloPollServerPartialRefresh === 'function') {
         const origPoll = global.craveloPollServerPartialRefresh;
         global.craveloPollServerPartialRefresh = async function () {
+            if (global.__CRAVELO_LOGGING_OUT) {
+                return;
+            }
             if (typeof document !== 'undefined' && document.hidden === true) {
                 return;
             }

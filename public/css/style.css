@@ -679,8 +679,11 @@ textarea:focus-visible {
     height: 72px;
     display: flex;
     align-items: center;
-    padding: 0 28px;
-    gap: 14px;
+    padding: 0 20px;
+    gap: 10px;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
 }
 
 .brand {
@@ -764,7 +767,9 @@ textarea:focus-visible {
     cursor: pointer;
     box-shadow: var(--shadow-sm);
     transition: all var(--transition-fast);
-    max-width: 245px;
+    max-width: 205px;
+    min-width: 0;
+    flex-shrink: 1;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -801,14 +806,14 @@ textarea:focus-visible {
     border: none;
     background: transparent;
     color: var(--text-2);
-    padding: 7px 14px;
+    padding: 6px 11px;
     border-radius: var(--radius-full);
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 700;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     transition: all var(--transition-fast);
     white-space: nowrap;
 }
@@ -837,8 +842,9 @@ textarea:focus-visible {
 
 /* Expanding Omnibox Search Pill */
 .nav-search {
-    flex: 1;
-    max-width: 340px;
+    flex: 1 1 130px;
+    min-width: 110px;
+    max-width: 260px;
     position: relative;
     display: flex;
     align-items: center;
@@ -885,8 +891,77 @@ textarea:focus-visible {
     margin-left: auto;
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 7px;
     flex-shrink: 0;
+}
+
+@media (max-width: 1460px) {
+    .topnav {
+        padding: 0 14px;
+        gap: 8px;
+    }
+    .nav-address {
+        max-width: 165px;
+        padding: 7px 11px;
+        font-size: 12px;
+    }
+    .badge-discount-tag,
+    .nav-cart-text,
+    .nav-orders-text {
+        display: none;
+    }
+    .nav-cart-btn,
+    .nav-orders-btn {
+        padding: 8px 12px;
+    }
+    .nav-logout-btn {
+        padding: 8px 11px;
+        font-size: 12px;
+    }
+    .user-meta {
+        max-width: 105px;
+        overflow: hidden;
+    }
+    .user-name,
+    .user-role-badge {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
+@media (max-width: 1080px) {
+    .topnav {
+        padding: 0 10px;
+        gap: 6px;
+    }
+    .nav-address {
+        max-width: 120px;
+        padding: 6px 9px;
+        font-size: 11.5px;
+    }
+    .del-mode-btn {
+        padding: 5px 8px;
+        font-size: 11px;
+    }
+    .nav-search {
+        min-width: 85px;
+        max-width: 135px;
+    }
+    .nav-search input {
+        padding: 0 28px 0 11px;
+        font-size: 12px;
+    }
+    .user-meta,
+    .nav-logout-btn span {
+        display: none;
+    }
+    .user-pill {
+        padding: 4px;
+    }
+    .nav-logout-btn {
+        padding: 8px 10px;
+    }
 }
 
 .action-icon-btn {
@@ -1161,9 +1236,11 @@ textarea:focus-visible {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 14px 36px;
+    gap: 14px;
+    padding: 14px 28px;
     width: 100%;
     box-sizing: border-box;
+    overflow: hidden;
 }
 
 .landing-nav-brand {
@@ -1208,7 +1285,8 @@ textarea:focus-visible {
 .landing-nav-links {
     display: flex;
     align-items: center;
-    gap: 28px;
+    gap: 20px;
+    white-space: nowrap;
 }
 
 .landing-nav-link {
@@ -1216,6 +1294,7 @@ textarea:focus-visible {
     text-decoration: none;
     font-size: 14px;
     font-weight: 600;
+    white-space: nowrap;
     transition: color var(--transition-fast);
     position: relative;
 }
@@ -1247,6 +1326,26 @@ textarea:focus-visible {
 .landing-nav-cta:hover {
     transform: translateY(-1.5px);
     box-shadow: 0 10px 26px var(--primary-glow);
+}
+
+@media (max-width: 1024px) {
+    .landing-navbar {
+        padding: 12px 16px;
+        gap: 10px;
+    }
+    .landing-brand-badge {
+        display: none;
+    }
+    .landing-nav-links {
+        gap: 12px;
+    }
+    .landing-nav-link {
+        font-size: 13px;
+    }
+    .landing-nav-cta {
+        padding: 8px 14px;
+        font-size: 12.5px;
+    }
 }
 
 /* CRITICAL CONTRACT: 380vh Scroll Container & Dark Luxury Fast-Food Gradient */
@@ -3411,10 +3510,11 @@ textarea:focus-visible {
     gap: 10px;
 }
 .food-price {
-    font-size: 20px;
+    font-size: 19px;
     font-weight: 900;
     color: var(--primary-2);
     letter-spacing: -0.4px;
+    white-space: nowrap;
 }
 .btn-add {
     background: var(--gradient-brand);
@@ -4150,26 +4250,28 @@ textarea:focus-visible {
 .fleet-score-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     background: var(--primary-light);
     border: 1px solid rgba(255, 107, 53, 0.28);
     color: var(--primary-2);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 800;
-    padding: 5px 11px;
+    padding: 4px 10px;
     border-radius: var(--radius-full);
+    white-space: nowrap;
 }
 .street-badge {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     background: var(--surface-2);
     border: 1px solid var(--border);
     color: var(--text);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 700;
-    padding: 4px 11px;
+    padding: 4px 10px;
     border-radius: var(--radius-full);
+    white-space: nowrap;
 }
 .street-badge i {
     color: var(--primary-2);
@@ -4435,23 +4537,33 @@ textarea:focus-visible {
 .tbl th,
 .table th {
     text-align: left;
-    padding: 13px 18px;
+    padding: 12px 12px;
     font-size: 11px;
     font-weight: 800;
     color: var(--text-3);
     text-transform: uppercase;
-    letter-spacing: 0.6px;
+    letter-spacing: 0.5px;
     border-bottom: 1px solid var(--border);
     background: var(--surface-2);
     white-space: nowrap;
 }
 .tbl td,
 .table td {
-    padding: 15px 18px;
+    padding: 13px 12px;
     border-bottom: 1px solid var(--border);
     color: var(--text);
     vertical-align: middle;
     transition: background var(--transition-fast);
+}
+.tbl .street-badge {
+    max-width: 195px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: inline-block;
+    vertical-align: middle;
+}
+.tbl .badge {
+    white-space: nowrap;
 }
 .tbl tr:last-child td,
 .table tr:last-child td {
@@ -4477,6 +4589,12 @@ textarea:focus-visible {
     justify-content: center;
     padding: 20px;
     transition: opacity var(--transition-fast);
+}
+
+#chat-overlay,
+#receipt-overlay,
+#rating-overlay {
+    z-index: 1250;
 }
 
 .modal-box {
@@ -5359,9 +5477,9 @@ textarea:focus-visible {
 /* Toast Notifications */
 .toast-container {
     position: fixed;
-    bottom: 24px;
-    right: 24px;
-    z-index: 2000;
+    bottom: 96px;
+    right: 20px;
+    z-index: 1500;
     display: flex;
     flex-direction: column;
     gap: 10px;

@@ -392,12 +392,15 @@ function calculateCouponDiscount(rawCode, sub, cartOverride = null, restaurantsO
 function buildRestaurantCardHTML(r, state) {
     const distKm = getRealDistanceKm(r, state.customerLocation);
     const isTakeaway = state.deliveryMode === 'takeaway';
-    const delFee = isTakeaway ? 0 : Math.max(15, Math.round(distKm * 14));
+    const isFreeDelPromo = typeof r.promo === 'string' && r.promo.toLowerCase().includes('ücretsiz teslimat');
+    const delFee = (isTakeaway || isFreeDelPromo) ? 0 : Math.max(15, Math.round(distKm * 14));
     const isFav = Array.isArray(state.favoriteRestaurants) && state.favoriteRestaurants.includes(r.id);
     const locLabel = r.neighborhood || 'Moda, Kadıköy';
     const distPill = isTakeaway
         ? `<i class="fa-solid fa-person-walking"></i> ${distKm.toFixed(1)} km • Gel-Al 0 ₺`
-        : `<i class="fa-solid fa-motorcycle"></i> ${distKm.toFixed(1)} km • ${delFee} ₺ Teslimat`;
+        : (delFee === 0
+            ? `<i class="fa-solid fa-motorcycle"></i> ${distKm.toFixed(1)} km • Ücretsiz Teslimat`
+            : `<i class="fa-solid fa-motorcycle"></i> ${distKm.toFixed(1)} km • ${delFee} ₺ Teslimat`);
 
     const safeCover = (typeof r.cover === 'string' && /^(https?:\/\/|\/?img\/)/i.test(r.cover.trim())) ? escapeHtml(r.cover.trim()) : '';
 
@@ -1295,6 +1298,14 @@ function logoutUser(e) {
             GustoState.saveUserVault(uname);
         }
     } catch (err) {}
+
+    if (typeof window !== 'undefined') {
+        window.__CRAVELO_LOGGING_OUT = true;
+    }
+    if (typeof craveloAjaxPollInterval !== 'undefined' && craveloAjaxPollInterval) {
+        clearInterval(craveloAjaxPollInterval);
+        craveloAjaxPollInterval = null;
+    }
 
     if (window.GustoState && GustoState.logout) {
         GustoState.logout();
@@ -2376,13 +2387,14 @@ function openReceiptModal(orderId) {
             <div style="border-top:1px dashed var(--border-2, var(--border));padding-top:12px;font-size:12.5px;color:var(--text-2);">
                 ${(() => {
                     const isTk = order.deliveryMode === 'takeaway';
-                    const delFeeVal = isTk ? 0 : (typeof order.delFee === 'number' ? order.delFee : 25);
                     const itemsSum = (order.items && order.items.length)
                         ? order.items.reduce((s, it) => s + Number(it.price || 0) * Number(it.qty || 1), 0)
                         : totalVal;
                     const subtotalVal = (typeof order.subtotal === 'number' && order.subtotal > 0)
                         ? order.subtotal
-                        : (itemsSum > 0 ? itemsSum : Math.max(0, totalVal - delFeeVal));
+                        : (itemsSum > 0 ? itemsSum : totalVal);
+                    const inferredFee = Math.max(0, Number((totalVal - subtotalVal - Number(order.tip || 0) + Number(order.discount || 0) + Number(order.walletDiscount || 0)).toFixed(2)));
+                    const delFeeVal = isTk ? 0 : (typeof order.delFee === 'number' ? order.delFee : inferredFee);
                     return `
                 <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Ara Toplam:</span><span>${subtotalVal.toFixed(2)} ₺</span></div>
                 ${order.discount ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px;color:var(--success);"><span>İndirim:</span><span>-${Number(order.discount).toFixed(2)} ₺</span></div>` : ''}
@@ -3099,8 +3111,9 @@ function applyCouponCode(code) {
     }
 }
 
-function applyCartCouponInput() {
-    const code = document.getElementById('cart-coupon-code')?.value.trim();
+function applyCartCouponInput(inputId = 'cart-coupon-code') {
+    const el = document.getElementById(inputId) || document.getElementById('modal-cart-coupon-code') || document.getElementById('cart-coupon-code');
+    const code = el ? el.value.trim() : '';
     if (!code) return;
     applyCouponCode(code);
 }
@@ -3511,7 +3524,7 @@ function renderResPanel() {
 
     if (kpiOrders) kpiOrders.innerText = `${tot} Adet`;
     if (kpiRev) kpiRev.innerText = `${rev.toFixed(2)} ₺`;
-    if (kpiRating) kpiRating.innerText = `${currentRest.rating} ⭐`;
+    if (kpiRating) kpiRating.innerText = `${currentRest.rating}`;
     if (kpiPrep) kpiPrep.innerText = `${prepCount} Sipariş`;
     if (kpiCompleted) kpiCompleted.innerText = `${completedCount} Adet`;
 
@@ -3881,7 +3894,7 @@ function renderCourierPanel() {
     const assignedTasks = [];
     const pushTaskIfAssigned = (o) => {
         if (!o || o.deliveryMode === 'takeaway') return;
-        if (o.courierId !== curCourier.id || !['hazir', 'yolda'].includes(o.status)) return;
+        if (o.courierId !== curCourier.id || !['alindi', 'hazirlaniyor', 'hazir', 'yolda'].includes(o.status)) return;
         const key = o.serverOrderId ? `srv_${o.serverOrderId}` : `loc_${o.id}`;
         if (seenTaskKeys.has(key)) return;
         seenTaskKeys.add(key);
@@ -3947,7 +3960,13 @@ function renderCourierPanel() {
             const deliveryInst = o.instruction || (o.deliveryPref === 'leave' ? 'Kapıya Bırak (Temassız)' : (o.deliveryPref === 'quiet' ? 'Zili Çalma' : 'Kapıya Teslim'));
 
             let actionBtn = '';
-            if (o.status === 'hazir') {
+            if (o.status === 'alindi' || o.status === 'hazirlaniyor') {
+                actionBtn = `
+                    <div style="width:100%;margin-top:16px;padding:13px 16px;font-size:13.5px;border-radius:14px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.32);color:var(--text);font-weight:700;text-align:center;">
+                        <i class="fa-solid fa-fire-burner" style="color:#F59E0B;margin-right:6px;"></i> Mutfakta Hazırlanıyor — Restoran "Hazır" dediğinde paketi teslim alabilirsiniz.
+                    </div>
+                `;
+            } else if (o.status === 'hazir') {
                 actionBtn = `
                     <button type="button" class="btn btn-primary" style="width:100%;margin-top:16px;padding:15px;font-size:15px;border-radius:14px;background:linear-gradient(135deg,#38BDF8,#2563EB);box-shadow:0 8px 24px rgba(37,99,235,0.35);" onclick="courierChangeStatus('yolda', ${o.id})">
                         <i class="fa-solid fa-motorcycle"></i> Paketi Restorandan Aldım — Müşteriye Yola Çık
@@ -3995,7 +4014,7 @@ function renderCourierPanel() {
                             <div style="font-size:11px;font-weight:800;color:var(--success);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">
                                 <i class="fa-solid fa-house" style="margin-right:4px;"></i> 2. Teslimat Noktası (Müşteri)
                             </div>
-                            <div style="font-weight:800;font-size:14.5px;color:var(--text);">${escapeHtml(o.customerName || 'Müşteri')} • ${escapeHtml(deliveryLoc.name || 'Teslimat Adresi')}</div>
+                            <div style="font-weight:800;font-size:14.5px;color:var(--text);">${escapeHtml(o.customerName || 'Müşteri')}${(deliveryLoc.name && deliveryLoc.name !== o.customerName) ? ` • ${escapeHtml(deliveryLoc.name)}` : ''}</div>
                             <div style="font-size:12px;color:var(--text-2);margin-top:4px;"><i class="fa-solid fa-map-pin" style="color:var(--success);margin-right:4px;"></i>${escapeHtml(custStreet)}</div>
                         </div>
                     </div>
@@ -4192,7 +4211,10 @@ function renderAdminAudit() {
 
     b.innerHTML = auditLogs.map(l => {
         const prevMeta = (l.prevStatus && l.prevStatus !== '—') ? getStatusMeta(l.prevStatus) : null;
-        const nextMeta = getStatusMeta(l.newStatus);
+        const isSystemEvent = l.newStatus === 'sistem';
+        const nextMeta = isSystemEvent
+            ? { badge: 'badge-musait', icon: 'fa-gear', label: 'Sistem' }
+            : getStatusMeta(l.newStatus);
         const actorIcon = (l.actor || '').includes('Mutfak') ? 'fa-fire-burner'
             : ((l.actor || '').includes('Kurye') ? 'fa-motorcycle'
                 : ((l.actor || '').includes('Yönetici') ? 'fa-crown' : 'fa-user'));
@@ -4221,7 +4243,7 @@ function renderAdminAudit() {
                         ${escapeHtml(l.actor)}
                     </span>
                 </td>
-                <td style="color:var(--text-2);font-size:12.5px;max-width:300px;">${escapeHtml(l.comment)}</td>
+                <td style="color:var(--text-2);font-size:12.5px;min-width:210px;max-width:380px;">${escapeHtml(l.comment)}</td>
             </tr>
         `;
     }).join('');
@@ -4445,6 +4467,7 @@ function getCraveloCsrfToken() {
 
 async function craveloApiFetch(endpoint, options = {}) {
     if (!isCraveloHttpServer()) return null;
+    if (typeof window !== 'undefined' && window.__CRAVELO_LOGGING_OUT && !String(endpoint).includes('logout')) return null;
     const base = (typeof window !== 'undefined' && window.BASE_PATH) ? window.BASE_PATH : '';
     const url = base + endpoint;
     const method = String(options.method || 'GET').toUpperCase();
@@ -4834,7 +4857,7 @@ async function craveloSyncCancelOrder(serverOrderId) {
 
 async function craveloPollServerPartialRefresh() {
     if (!isCraveloHttpServer()) return;
-    if (typeof window === 'undefined' || !window.ACTIVE_SESSION || !window.ACTIVE_SESSION.id) return;
+    if (typeof window === 'undefined' || window.__CRAVELO_LOGGING_OUT || !window.ACTIVE_SESSION || !window.ACTIVE_SESSION.id) return;
 
     const state = GustoState.get();
     const role = state.currentRole || window.ACTIVE_SESSION.role || 'customer';
@@ -4889,12 +4912,27 @@ async function craveloPollServerPartialRefresh() {
                 const detailStr = String(row.detail || '');
                 const orderIdMatch = detailStr.match(/Sipari[sş]\s*#(\d+)/i);
                 const actionStr = String(row.action || '');
-                const statusMatch = actionStr.match(/->\s*(\w+)/);
+                const arrowMatch = actionStr.match(/:\s*(\w+)\s*->\s*(\w+)/);
+                const singleStatusMatch = !arrowMatch ? actionStr.match(/Durum\s*Ge[çc]i[şs]i:\s*(\w+)/i) : null;
+                let parsedPrev = '—';
+                let parsedNext = 'sistem';
+                if (arrowMatch) {
+                    parsedPrev = arrowMatch[1];
+                    parsedNext = arrowMatch[2];
+                } else if (singleStatusMatch) {
+                    parsedNext = singleStatusMatch[1];
+                } else if (actionStr.includes('İptal')) {
+                    parsedNext = 'iptal';
+                } else if (actionStr.includes('Teslim')) {
+                    parsedNext = 'teslim_edildi';
+                } else if (actionStr.includes('Yeni Sipariş')) {
+                    parsedNext = 'alindi';
+                }
                 return {
                     time: row.time || '',
                     orderId: orderIdMatch ? Number(orderIdMatch[1]) : null,
-                    prevStatus: '—',
-                    newStatus: statusMatch ? statusMatch[1] : (actionStr.includes('İptal') ? 'iptal' : (actionStr.includes('Teslim') ? 'teslim_edildi' : 'alindi')),
+                    prevStatus: parsedPrev,
+                    newStatus: parsedNext,
                     actor: row.user || 'Sistem',
                     comment: actionStr + (detailStr ? ' • ' + detailStr : '')
                 };

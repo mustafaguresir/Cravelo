@@ -43,7 +43,14 @@
             <div id="modal-cart-content">
                 <div class="cart-items" id="modal-cart-items" style="max-height:280px;overflow-y:auto;padding-right:4px;"></div>
 
-                <div class="cart-summary" style="margin-top:16px;">
+                <div style="display:flex;gap:8px;margin-top:14px;align-items:center;">
+                    <input type="text" class="form-input" id="modal-cart-coupon-code" placeholder="Kupon kodu (örn: CRAVELO30, BURGER25)" style="flex:1;padding:9px 13px;font-size:13px;border-radius:12px;">
+                    <button type="button" class="btn btn-sm btn-outline" onclick="applyCartCouponInput('modal-cart-coupon-code')" style="border-radius:12px;padding:9px 14px;white-space:nowrap;">
+                        <i class="fa-solid fa-ticket"></i> Uygula
+                    </button>
+                </div>
+
+                <div class="cart-summary" style="margin-top:14px;">
                     <div class="summ-row">
                         <span>Ürünler Toplamı</span>
                         <strong id="m-sub" style="color:var(--text);">0.00 ₺</strong>
