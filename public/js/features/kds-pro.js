@@ -157,7 +157,7 @@
                 price: Number(price.toFixed(2)),
                 category: category,
                 available: isAvailable,
-                img: image || 'https://images.unsplash.com/photo-1546069901-ba9599a4e63c?auto=format&fit=crop&w=400&q=80'
+                img: image || 'img/default-dish.svg'
             };
         }
 
@@ -182,7 +182,7 @@
                 category: savedItem.category || category,
                 tag: savedItem.category || 'Yeni Ürün',
                 available: savedItem.available !== false,
-                img: savedItem.img || 'https://images.unsplash.com/photo-1546069901-ba9599a4e63c?auto=format&fit=crop&w=400&q=80'
+                img: savedItem.img || 'img/default-dish.svg'
             });
         }
 

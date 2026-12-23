@@ -1047,7 +1047,7 @@
                             </select>
                             <div class="crv-input-wrap">
                                 <i class="fa-solid fa-phone crv-input-icon"></i>
-                                <input type="tel" id="reg-phone" name="phone" class="form-control" inputmode="numeric" maxlength="13" placeholder="555 123 45 67" oninput="syncStaticPhoneInput()" required>
+                                <input type="tel" id="reg-phone" name="phone" class="form-control" inputmode="numeric" maxlength="24" placeholder="555 123 45 67" oninput="syncStaticPhoneInput()" required>
                             </div>
                         </div>
                         <div class="crv-phone-meta">
@@ -1280,6 +1280,12 @@
             }
         }
 
+        function escapeHtml(str) {
+            return String(str ?? '').replace(/[&<>"']/g, (c) => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+        }
+
         function fillLogin(val, username, title) {
             switchAuthTab('login');
             document.getElementById('inp-username').value = val;
@@ -1287,7 +1293,7 @@
             const alertEl = document.getElementById('alert-box');
             alertEl.classList.remove('d-none');
             alertEl.className = 'alert alert-info py-2 small';
-            alertEl.innerHTML = '<strong>' + title + '</strong> hesabı seçildi. "Giriş Yap" butonuna tıklayabilirsiniz.';
+            alertEl.innerHTML = '<strong>' + escapeHtml(title) + '</strong> hesabı seçildi. "Giriş Yap" butonuna tıklayabilirsiniz.';
         }
 
         // Katı Giriş Doğrulaması (Kullanıcı Adı & Parola Kontrolü)
@@ -1310,7 +1316,7 @@
             let foundUser = null;
             let expectedPassword = null;
 
-            if (USER_REGISTRY[uLower]) {
+            if (Object.prototype.hasOwnProperty.call(USER_REGISTRY, uLower)) {
                 foundUser = USER_REGISTRY[uLower];
                 expectedPassword = foundUser.password || 'hash123';
             } else {
@@ -1427,7 +1433,6 @@
             const capped = parsed.digits.slice(0, parsed.rule.max);
             inputEl.value = formatPhoneByGroups(capped, parsed.rule.groups);
             inputEl.placeholder = parsed.rule.placeholder;
-            inputEl.maxLength = parsed.rule.max + (parsed.rule.groups.length - 1);
 
             const isValid = capped.length >= parsed.rule.min && capped.length <= parsed.rule.max;
             const hintEl = document.getElementById('reg-phone-hint');
@@ -1467,7 +1472,7 @@
                     ? String(phoneCheck.rule.max)
                     : (phoneCheck.rule.min + '-' + phoneCheck.rule.max);
                 alertEl.className = 'alert alert-danger py-2 small';
-                alertEl.innerHTML = `<i class="fa-solid fa-circle-xmark me-1"></i> ${phoneCheck.rule.name} (${countryCode}) için telefon numarası ${rangeLabel} haneli olmalıdır (Örn: ${phoneCheck.rule.placeholder}).`;
+                alertEl.innerHTML = `<i class="fa-solid fa-circle-xmark me-1"></i> ${escapeHtml(phoneCheck.rule.name)} (${escapeHtml(countryCode)}) için telefon numarası ${escapeHtml(rangeLabel)} haneli olmalıdır (Örn: ${escapeHtml(phoneCheck.rule.placeholder)}).`;
                 alertEl.classList.remove('d-none');
                 return;
             }
@@ -1501,7 +1506,7 @@
             const eLower = email.toLowerCase();
 
             // Mükerrer kullanıcı adı veya e-posta denetimi (Resmi kullanıcılar)
-            if (USER_REGISTRY[uLower] || USER_REGISTRY[eLower]) {
+            if (Object.prototype.hasOwnProperty.call(USER_REGISTRY, uLower) || Object.prototype.hasOwnProperty.call(USER_REGISTRY, eLower)) {
                 alertEl.className = 'alert alert-danger py-2 small';
                 alertEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation me-1"></i> Bu kullanıcı adı veya e-posta adresi sistemde zaten kayıtlı!';
                 alertEl.classList.remove('d-none');
@@ -1579,7 +1584,7 @@
             const demoParam = urlParams.get('demo');
             if (demoParam) {
                 const key = demoParam.toLowerCase();
-                if (USER_REGISTRY[key]) {
+                if (Object.prototype.hasOwnProperty.call(USER_REGISTRY, key)) {
                     fillLogin(demoParam, demoParam, USER_REGISTRY[key].fullName);
                 }
             }

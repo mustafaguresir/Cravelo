@@ -547,6 +547,7 @@ final class ApiController extends Controller
         $couponCode = isset($body['coupon_code']) && is_string($body['coupon_code']) ? trim($body['coupon_code']) : null;
         $deliveryFee = (float)($body['delivery_fee'] ?? 0.0);
         $tip = (float)($body['tip'] ?? 0.0);
+        $useWallet = filter_var($body['use_wallet'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
         try {
             $deliveryMode = (string)($body['delivery_mode'] ?? 'courier');
@@ -563,7 +564,8 @@ final class ApiController extends Controller
                 $deliveryMode,
                 $couponCode !== '' ? $couponCode : null,
                 $deliveryFee,
-                $tip
+                $tip,
+                $useWallet
             );
             $res['message'] = 'Siparişiniz başarıyla alındı!';
             Response::json($res, 201);

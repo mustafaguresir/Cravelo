@@ -848,11 +848,22 @@ $isSplitAuth = str_contains($content ?? '', 'auth-split');
             transform: translateY(-50%);
             width: 24px;
             height: 24px;
+            padding: 0;
             border: none;
             background: transparent;
             color: var(--crv-text-2);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            line-height: 1;
             cursor: pointer;
-            opacity: 0.75;
+            opacity: 0.78;
+        }
+        .alert-dismissible .btn-close::before {
+            content: "×";
+            font-weight: 700;
+            color: var(--crv-text-2);
         }
         .alert-dismissible .btn-close:hover {
             opacity: 1;

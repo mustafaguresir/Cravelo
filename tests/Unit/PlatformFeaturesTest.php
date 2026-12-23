@@ -493,4 +493,61 @@ final class PlatformFeaturesTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->service->topUpWallet($cust, 5000.0);
     }
+
+    public function testCreateOrderWithWalletDeductsServerPointsAndReducesTotal(): void
+    {
+        // Customer #1 starts with 145 wallet points (= 14.50 TL)
+        $created = $this->orderService->createOrder(
+            customerId: 1,
+            restaurantId: 1,
+            totalAmount: 190.0,
+            items: [['menu_item_id' => 1, 'quantity' => 1, 'price' => 190.0]],
+            useWallet: true
+        );
+        $this->assertSame('success', $created['status']);
+        $this->assertSame(145, $created['wallet_points_used']);
+        $this->assertSame(14.5, (float)$created['wallet_discount']);
+        $this->assertSame(0, $created['wallet_points']);
+        $this->assertSame(175.5, (float)$created['total_amount']);
+
+        // Reloading profile from disk confirms points stay deducted
+        $prof = $this->service->getUserProfileData(['id' => 1, 'role' => 'customer']);
+        $this->assertSame(0, $prof['wallet_points']);
+    }
+
+    public function testCreateOrderRejectsExcessivelyTamperedCustomizationPrice(): void
+    {
+        // Item #1 base price is 190.0 -> max allowed is max(475.0, 440.0) = 475.0
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('üst sınırı aşıyor');
+        $this->orderService->createOrder(
+            customerId: 1,
+            restaurantId: 1,
+            totalAmount: 999.0,
+            items: [['menu_item_id' => 1, 'quantity' => 1, 'price' => 999.0]]
+        );
+    }
+
+    public function testCreateOrderCategoryCouponMatchesItemNameParity(): void
+    {
+        // Add a burger item under Kebap restaurant (category: 'Ana Yemek', name contains 'Burger')
+        $admin = ['id' => 99, 'role' => 'admin', 'fullName' => 'Admin'];
+        $saved = $this->service->saveMenuItem($admin, [
+            'restaurant_id' => 1,
+            'name' => 'Özel Mangal Burger',
+            'price' => 200.0,
+            'category' => 'Ana Yemek',
+            'is_available' => true,
+        ]);
+        $burgerId = (int)$saved['item']['id'];
+
+        $created = $this->orderService->createOrder(
+            customerId: 1,
+            restaurantId: 1,
+            totalAmount: 165.0,
+            items: [['menu_item_id' => $burgerId, 'quantity' => 1, 'price' => 200.0]],
+            couponCode: 'BURGERFEST'
+        );
+        $this->assertSame(165.0, (float)$created['total_amount']);
+    }
 }

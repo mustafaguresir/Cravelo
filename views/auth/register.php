@@ -119,7 +119,7 @@
                     </select>
                     <div class="crv-input-wrap">
                         <i class="fa-solid fa-phone crv-input-icon"></i>
-                        <input type="tel" name="phone" id="reg-phone-input" class="form-control" inputmode="numeric" autocomplete="tel-national" maxlength="13" value="<?= htmlspecialchars($oldPhone ?? '', ENT_QUOTES, 'UTF-8') ?>" placeholder="555 123 45 67" required>
+                        <input type="tel" name="phone" id="reg-phone-input" class="form-control" inputmode="numeric" autocomplete="tel-national" maxlength="24" value="<?= htmlspecialchars($oldPhone ?? '', ENT_QUOTES, 'UTF-8') ?>" placeholder="555 123 45 67" required>
                     </div>
                 </div>
                 <div class="crv-phone-meta">
@@ -217,7 +217,6 @@
         var formatted = formatByGroups(digits, rule.groups);
         inputEl.value = formatted;
         inputEl.placeholder = rule.placeholder;
-        inputEl.maxLength = rule.max + (rule.groups.length - 1);
 
         var isValid = digits.length >= rule.min && digits.length <= rule.max;
         if (hintEl) hintEl.textContent = rule.hint;

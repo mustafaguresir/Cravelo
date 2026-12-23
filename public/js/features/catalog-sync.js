@@ -5,7 +5,7 @@
 (function (global) {
     'use strict';
 
-    const DEFAULT_FOOD_IMG = 'https://images.unsplash.com/photo-1546069901-ba9599a4e63c?auto=format&fit=crop&w=400&q=80';
+    const DEFAULT_FOOD_IMG = 'img/default-dish.svg';
     const seenKdsOrderIds = new Set();
     let kdsBaselineReady = false;
 

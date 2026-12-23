@@ -359,8 +359,16 @@ function calculateCouponDiscount(rawCode, sub, cartOverride = null, restaurantsO
             const targetCat = String(coupon.category).toLowerCase();
             const cartRestId = cartItems[0].rId || st.selectedRestId;
             const cartRest = rests.find(r => r.id === cartRestId);
-            const restMatches = Boolean(cartRest && String(cartRest.cat || '').toLowerCase() === targetCat);
-            const itemMatches = cartItems.some(c => String(c.name || '').toLowerCase().includes(targetCat));
+            const menuCatalog = Array.isArray(st.menuItems) ? st.menuItems : [];
+            const restMatches = Boolean(cartRest && (
+                String(cartRest.cat || '').toLowerCase() === targetCat
+                || String(cartRest.name || '').toLowerCase().includes(targetCat)
+            ));
+            const itemMatches = cartItems.some(c => {
+                if (String(c.name || '').toLowerCase().includes(targetCat)) return true;
+                const menuObj = menuCatalog.find(m => Number(m.id) === Number(c.itemId));
+                return Boolean(menuObj && String(menuObj.category || '').toLowerCase() === targetCat);
+            });
             if (!restMatches && !itemMatches) {
                 return {
                     valid: false,
@@ -383,7 +391,7 @@ function calculateCouponDiscount(rawCode, sub, cartOverride = null, restaurantsO
         };
     }
     const rawDisc = coupon.discountType === 'percent'
-        ? (sub * Number(coupon.val || 0))
+        ? Math.round(sub * Number(coupon.val || 0) * 100) / 100
         : Number(coupon.val || 0);
     const discount = Math.min(sub, Math.max(0, rawDisc));
     return { valid: true, discount, code: coupon.code, coupon, reason: '' };
@@ -1096,7 +1104,7 @@ function updateCartUI() {
     // Gel-Al Modu Kontrolü: 0 ₺ Teslimat + Otomatik %20 İndirim
     const isTakeaway = state.deliveryMode === 'takeaway';
     if (isTakeaway) {
-        const takeawayDisc = sub * 0.20;
+        const takeawayDisc = Math.round(sub * 0.20 * 100) / 100;
         if (takeawayDisc > discount) {
             discount = takeawayDisc;
             discCode = 'GELAL20 (%20 Gel-Al)';
@@ -1104,9 +1112,10 @@ function updateCartUI() {
     }
 
     const distKm = r ? getRealDistanceKm(r, state.customerLocation) : 0;
-    const del = isTakeaway ? 0 : (cart.length ? (r ? Math.max(15, Math.round(distKm * 14)) : 0) : 0);
+    const isFreeDelPromo = Boolean(r && typeof r.promo === 'string' && r.promo.toLowerCase().includes('ücretsiz teslimat'));
+    const del = (isTakeaway || isFreeDelPromo) ? 0 : (cart.length ? (r ? Math.max(15, Math.round(distKm * 14)) : 0) : 0);
     const eta = isTakeaway ? 15 : (r ? (parseInt(r.time.split('-')[0], 10) + Math.max(2, Math.round(distKm * 3))) : 0);
-    const finalTotal = Math.max(0, sub - discount + del);
+    const finalTotal = Math.max(0, Math.round((sub - discount + del) * 100) / 100);
 
     const badge = document.getElementById('cart-badge');
     if (badge) badge.innerText = tot;
@@ -1185,7 +1194,7 @@ function updateCartUI() {
                     sDiscRow.style.display = 'none';
                 }
             }
-            if (sDel) sDel.innerText = isTakeaway ? '0.00 ₺ (Gel-Al Ücretsiz)' : del.toFixed(2) + ' ₺';
+            if (sDel) sDel.innerText = isTakeaway ? '0.00 ₺ (Gel-Al Ücretsiz)' : (isFreeDelPromo ? '0.00 ₺ (Ücretsiz Teslimat)' : del.toFixed(2) + ' ₺');
             if (sTime) sTime.innerText = isTakeaway ? '~15 dk (Restorandan Alım)' : `~${eta} dk (${distKm.toFixed(1)} km)`;
             if (sTot) sTot.innerText = finalTotal.toFixed(2) + ' ₺';
         }
@@ -1248,7 +1257,7 @@ function updateCartUI() {
                 mDiscRow.style.display = 'none';
             }
         }
-        if (mDel) mDel.innerText = isTakeaway ? '0.00 ₺ (Gel-Al Ücretsiz)' : del.toFixed(2) + ' ₺';
+        if (mDel) mDel.innerText = isTakeaway ? '0.00 ₺ (Gel-Al Ücretsiz)' : (isFreeDelPromo ? '0.00 ₺ (Ücretsiz Teslimat)' : del.toFixed(2) + ' ₺');
         if (mTotal) mTotal.innerText = finalTotal.toFixed(2) + ' ₺';
     }
 }
@@ -1486,22 +1495,26 @@ function calcCheckoutTotal() {
     const sub = state.cart.reduce((s, c) => s + c.price * c.qty, 0);
     const distKm = getRealDistanceKm(r, state.customerLocation);
     const isTakeaway = state.deliveryMode === 'takeaway';
-    const del = isTakeaway ? 0 : Math.max(15, Math.round(distKm * 14));
+    const isFreeDelPromo = Boolean(r && typeof r.promo === 'string' && r.promo.toLowerCase().includes('ücretsiz teslimat'));
+    const del = (isTakeaway || isFreeDelPromo) ? 0 : Math.max(15, Math.round(distKm * 14));
 
     const couponEval = calculateCouponDiscount(state.activeCoupon, sub);
     let discount = couponEval.valid ? couponEval.discount : 0;
 
     if (isTakeaway) {
-        const takeawayDisc = sub * 0.20;
+        const takeawayDisc = Math.round(sub * 0.20 * 100) / 100;
         if (takeawayDisc > discount) discount = takeawayDisc;
     }
 
+    const tipAmount = isTakeaway ? 0 : selectedTip;
+    const payableBeforeWallet = Math.max(0, Math.round((sub - discount + del + tipAmount) * 100) / 100);
     let walletDiscount = 0;
     if (selectedPayMethod === 'wallet') {
-        walletDiscount = Math.min(sub + del - discount, state.userPoints / 10);
+        const maxWalletPts = Math.min(state.userPoints || 0, Math.floor(payableBeforeWallet * 10 + 0.0001));
+        walletDiscount = Math.round((maxWalletPts / 10) * 100) / 100;
     }
 
-    const finalTot = Math.max(0, sub - discount + del - walletDiscount + (isTakeaway ? 0 : selectedTip));
+    const finalTot = Math.max(0, Math.round((payableBeforeWallet - walletDiscount) * 100) / 100);
     const totalEl = document.getElementById('checkout-final-total');
     if (totalEl) totalEl.innerText = finalTotalText(finalTot);
 
@@ -1578,6 +1591,7 @@ async function confirmCheckoutAndPlaceOrder() {
                     coupon_code: appliedCouponCode,
                     delivery_fee: isTakeaway ? 0 : del,
                     tip: isTakeaway ? 0 : selectedTip,
+                    use_wallet: selectedPayMethod === 'wallet',
                     items: payloadItems
                 })
             });
@@ -1623,9 +1637,16 @@ async function confirmCheckoutAndPlaceOrder() {
     }
 
     let walletPointsUsed = 0;
+    let appliedWalletDiscount = walletDiscount;
     if (selectedPayMethod === 'wallet') {
-        walletPointsUsed = Math.min(state.userPoints || 0, Math.floor(walletDiscount * 10));
-        state.userPoints = Math.max(0, (state.userPoints || 0) - walletPointsUsed);
+        if (serverResponse?.data && typeof serverResponse.data.wallet_points === 'number') {
+            state.userPoints = Math.max(0, Number(serverResponse.data.wallet_points));
+            walletPointsUsed = Number(serverResponse.data.wallet_points_used || 0);
+            appliedWalletDiscount = Number(serverResponse.data.wallet_discount || 0);
+        } else {
+            walletPointsUsed = Math.min(state.userPoints || 0, Math.floor(walletDiscount * 10 + 0.0001));
+            state.userPoints = Math.max(0, (state.userPoints || 0) - walletPointsUsed);
+        }
         const navRole = document.getElementById('nav-role');
         if (navRole && state.currentRole === 'customer') {
             navRole.innerHTML = `<i class="fa-solid fa-coins"></i> ${state.userPoints} Puan`;
@@ -1652,7 +1673,7 @@ async function confirmCheckoutAndPlaceOrder() {
     const restName = (restObj && restObj.name) ? restObj.name : 'Lezzet Kebap Salonu';
     const courierTitle = (bestCourier && bestCourier.name) ? bestCourier.name : 'Veli Demir';
     const authoritativeServerId = serverResponse?.data?.order_id ? Number(serverResponse.data.order_id) : undefined;
-    const resolvedTotal = (serverResponse?.data && typeof serverResponse.data.total_amount === 'number' && selectedPayMethod !== 'wallet')
+    const resolvedTotal = (serverResponse?.data && typeof serverResponse.data.total_amount === 'number')
         ? Number(serverResponse.data.total_amount)
         : finalTot;
 
@@ -1670,7 +1691,7 @@ async function confirmCheckoutAndPlaceOrder() {
         subtotal: sub,
         discount,
         couponCode: appliedCouponCode,
-        walletDiscount,
+        walletDiscount: appliedWalletDiscount,
         walletPointsUsed,
         grossTotal,
         delFee: del,
@@ -2621,13 +2642,14 @@ function syncPickerFromInputs() {
 // ==========================================
 function openAccountModal() {
     const state = GustoState.get();
-    const user = state.currentUser || { fullName: 'Ahmet Yılmaz', phone: '0555 123 45 67', email: 'ahmet@ornek.com' };
+    const sess = getEffectiveSession() || {};
+    const hasAuthSession = Boolean(sess.username || window.ACTIVE_SESSION?.username);
+    const user = state.currentUser || (hasAuthSession ? {} : { fullName: 'Ahmet Yılmaz', phone: '0555 123 45 67', email: 'ahmet@ornek.com' });
     const loc = state.customerLocation || { name: 'Kadıköy Moda', x: 18, y: 14 };
 
-    const sess = getEffectiveSession() || {};
-    const fullName = sess.fullName || window.ACTIVE_SESSION?.fullName || user.fullName || 'Ahmet Yılmaz';
-    const email = sess.email || window.ACTIVE_SESSION?.email || user.email || 'ahmet@ornek.com';
-    const phone = sess.phone || window.ACTIVE_SESSION?.phone || user.phone || '0555 123 45 67';
+    const fullName = sess.fullName || window.ACTIVE_SESSION?.fullName || user.fullName || (hasAuthSession ? '' : 'Ahmet Yılmaz');
+    const email = sess.email || window.ACTIVE_SESSION?.email || user.email || (hasAuthSession ? '' : 'ahmet@ornek.com');
+    const phone = sess.phone || window.ACTIVE_SESSION?.phone || user.phone || (hasAuthSession ? '' : '0555 123 45 67');
     const points = (typeof state.userPoints === 'number' && !isNaN(state.userPoints)) ? state.userPoints : 145;
 
     const nameEl = document.getElementById('acc-header-name');
@@ -4959,6 +4981,28 @@ if (typeof window !== 'undefined') {
     window.craveloApiFetch = craveloApiFetch;
     window.craveloPollServerPartialRefresh = craveloPollServerPartialRefresh;
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-        document.addEventListener('DOMContentLoaded', startServerPartialRefresh);
+        document.addEventListener('DOMContentLoaded', function () {
+            startServerPartialRefresh();
+            if (!window.__craveloModalUxBound) {
+                window.__craveloModalUxBound = true;
+                document.addEventListener('keydown', function (e) {
+                    if (e && (e.key === 'Escape' || e.keyCode === 27)) {
+                        document.querySelectorAll('.modal-overlay').forEach(function (ov) {
+                            if (ov && ov.style && ov.style.display === 'flex') {
+                                ov.style.display = 'none';
+                                if (ov.id === 'chat-overlay' && typeof closeChatModal === 'function') closeChatModal();
+                            }
+                        });
+                    }
+                });
+                document.addEventListener('click', function (e) {
+                    const t = e && e.target;
+                    if (t && t.classList && t.classList.contains('modal-overlay') && t.style.display === 'flex') {
+                        t.style.display = 'none';
+                        if (t.id === 'chat-overlay' && typeof closeChatModal === 'function') closeChatModal();
+                    }
+                });
+            }
+        });
     }
 }

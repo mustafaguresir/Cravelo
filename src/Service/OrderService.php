@@ -130,7 +130,8 @@ final class OrderService
         string $deliveryMode = 'courier',
         ?string $couponCode = null,
         float $deliveryFee = 0.0,
-        float $tip = 0.0
+        float $tip = 0.0,
+        bool $useWallet = false
     ): array {
         if (!is_finite($deliveryLat) || $deliveryLat < -90.0 || $deliveryLat > 90.0 || !is_finite($deliveryLon) || $deliveryLon < -180.0 || $deliveryLon > 180.0) {
             throw new InvalidArgumentException('Geçerli teslimat enlem ve boylam koordinatları belirtilmelidir.');
@@ -157,6 +158,7 @@ final class OrderService
         $orderItems = [];
         $itemsSubtotal = 0.0;
         $matchedCategories = [];
+        $matchedItemNames = [];
 
         foreach (array_values($items) as $idx => $it) {
             if ($it instanceof OrderItem) {
@@ -210,7 +212,10 @@ final class OrderService
                 if ($rawPrice > 0.0 && $rawPrice < ($minAllowedPrice - 0.01)) {
                     throw new InvalidArgumentException("'{$catalogItem->name}' birim fiyatı güncel menü fiyatından düşük olamaz.");
                 }
-                $maxAllowedPrice = $catalogItem->price * 2.5;
+                $maxAllowedPrice = max($catalogItem->price * 2.5, $catalogItem->price + 250.0);
+                if ($rawPrice > ($maxAllowedPrice + 0.01)) {
+                    throw new InvalidArgumentException("'{$catalogItem->name}' özelleştirilmiş birim fiyatı izin verilen üst sınırı aşıyor.");
+                }
                 $authoritativePrice = ($rawPrice >= $minAllowedPrice && $rawPrice <= $maxAllowedPrice)
                     ? round($rawPrice, 2)
                     : $catalogItem->price;
@@ -218,6 +223,7 @@ final class OrderService
                 $lineSubtotal = round($authoritativePrice * $qty, 2);
                 $itemsSubtotal += $lineSubtotal;
                 $matchedCategories[] = strtolower(trim($catalogItem->category));
+                $matchedItemNames[] = strtolower(trim($catalogItem->name));
 
                 $orderItems[] = new OrderItem(
                     id: $idx + 1,
@@ -248,7 +254,7 @@ final class OrderService
         }
 
         if ($catalog !== []) {
-            $discount = $this->calculateValidatedDiscount($couponCode, $itemsSubtotal, $normalizedMode, $matchedCategories, $restaurant->name);
+            $discount = $this->calculateValidatedDiscount($couponCode, $itemsSubtotal, $normalizedMode, $matchedCategories, $matchedItemNames, $restaurant->name);
             $safeDeliveryFee = ($normalizedMode === 'takeaway') ? 0.0 : min(200.0, max(0.0, is_finite($deliveryFee) ? round($deliveryFee, 2) : 0.0));
             $safeTip = ($normalizedMode === 'takeaway') ? 0.0 : min(1000.0, max(0.0, is_finite($tip) ? round($tip, 2) : 0.0));
             $totalAmount = round(max(0.01, $itemsSubtotal - $discount + $safeDeliveryFee + $safeTip), 2);
@@ -273,7 +279,25 @@ final class OrderService
             deliveryMode: $normalizedMode
         );
 
-        $persistAndDispatch = function () use ($order, $orderItems, $normalizedMode, $restaurant): array {
+        $persistAndDispatch = function () use ($order, $orderItems, $normalizedMode, $restaurant, $customerId, $useWallet): array {
+            $walletPointsUsed = 0;
+            $walletDiscount = 0.0;
+            $walletPointsRemaining = null;
+
+            if ($useWallet && $this->platformDataRepo !== null) {
+                $profile = $this->platformDataRepo->getUserProfile($customerId);
+                $availablePoints = max(0, $profile['wallet_points']);
+                $maxAffordablePoints = (int)floor(round($order->totalAmount * 10, 4));
+                $walletPointsUsed = min($availablePoints, $maxAffordablePoints);
+                $walletDiscount = round($walletPointsUsed / 10.0, 2);
+                if ($walletPointsUsed > 0) {
+                    $walletPointsRemaining = $this->platformDataRepo->adjustWalletPoints($customerId, -$walletPointsUsed);
+                    $order->totalAmount = round(max(0.0, $order->totalAmount - $walletDiscount), 2);
+                } else {
+                    $walletPointsRemaining = $availablePoints;
+                }
+            }
+
             $orderId = $this->orderRepo->saveWithTransaction($order, $orderItems);
             $order->id = $orderId;
 
@@ -288,22 +312,23 @@ final class OrderService
                 }
             }
 
-            return [$orderId, $assignedCourier];
+            return [$orderId, $assignedCourier, $walletPointsUsed, $walletDiscount, $walletPointsRemaining];
         };
 
-        /** @var array{0: int, 1: ?Courier} $dispatchResult */
+        /** @var array{0: int, 1: ?Courier, 2: int, 3: float, 4: ?int} $dispatchResult */
         $dispatchResult = $this->withDispatchAtomicity($persistAndDispatch);
 
-        [$orderId, $assignedCourier] = $dispatchResult;
+        [$orderId, $assignedCourier, $walletPointsUsed, $walletDiscount, $walletPointsRemaining] = $dispatchResult;
 
         $this->appendAuditLog(
             'Yeni Sipariş Oluşturuldu',
             'Müşteri #' . $customerId,
             'Sipariş #' . $orderId . ' — ' . $restaurant->name . ' • ' . number_format($order->totalAmount, 2) . ' ₺'
+            . ($walletPointsUsed > 0 ? ' (Cüzdan: -' . $walletPointsUsed . ' Puan / -' . number_format($walletDiscount, 2) . ' ₺)' : '')
             . ($normalizedMode === 'takeaway' ? ' (Gel-Al)' : ($assignedCourier !== null ? ' (Kurye: ' . $assignedCourier->name . ')' : ' (Kurye Bekleniyor)'))
         );
 
-        return [
+        $response = [
             'status' => 'success',
             'order_id' => $orderId,
             'current_status' => $order->status->value,
@@ -316,18 +341,29 @@ final class OrderService
                 'score' => $assignedCourier->score
             ] : null
         ];
+        if ($useWallet) {
+            $response['wallet_points_used'] = $walletPointsUsed;
+            $response['wallet_discount'] = $walletDiscount;
+            if ($walletPointsRemaining !== null) {
+                $response['wallet_points'] = $walletPointsRemaining;
+            }
+        }
+
+        return $response;
     }
 
     /**
      * Kupon veya Gel-Al (%20) indirimini sunucu tarafında doğrular.
      *
      * @param array<int, string> $itemCategories
+     * @param array<int, string> $itemNames
      */
     private function calculateValidatedDiscount(
         ?string $couponCode,
         float $subtotal,
         string $deliveryMode,
         array $itemCategories,
+        array $itemNames,
         string $restaurantName
     ): float {
         $discount = 0.0;
@@ -341,8 +377,16 @@ final class OrderService
                 $catOk = true;
                 if ($coupon['category'] !== null) {
                     $targetCat = $coupon['category'];
+                    $nameMatches = false;
+                    foreach ($itemNames as $nm) {
+                        if (str_contains($nm, $targetCat)) {
+                            $nameMatches = true;
+                            break;
+                        }
+                    }
                     $catOk = in_array($targetCat, $itemCategories, true)
-                        || str_contains(strtolower($restaurantName), $targetCat);
+                        || str_contains(strtolower($restaurantName), $targetCat)
+                        || $nameMatches;
                 }
                 if ($catOk && $subtotal >= $coupon['min']) {
                     $discount = ($coupon['type'] === 'percent')
