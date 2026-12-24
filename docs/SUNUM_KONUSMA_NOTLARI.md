@@ -4,6 +4,16 @@
 **Geliştirici (Bireysel Sunum):** Mustafa Güreşir (`mustafaguresir@gmail.com`)  
 **Kullanım İpucu:** Bu metinlerin tamamı aynı zamanda PowerPoint içindeki **Sunucu Notları (Presenter View / `Alt + F5`)** alanına birebir gömülmüştür. Her slayt notunda önce **slaytın ana anlatımı**, ardından **veritabanı bağlantısı & teknik gerekçesi**, sonunda ise **hocanın o slaytta sorabileceği olası soruya kısa cevap** yer alır.
 
+#### ⏱️ 12 Dakikalık Savunma Tempo Planı (27 Slayt)
+| Bölüm | Slaytlar | Önerilen Süre | Odak |
+| :--- | :---: | :---: | :--- |
+| **Giriş & Mimari** | 1–3 | ~1,5 dk | Kapak, Aşama 3 hedefleri, yalnızca depolama katmanı değişti |
+| **ER & Şema Tasarımı** | 4–8 | ~3,0 dk | Eski vs. Yeni ER, 11 tablo diyagramı, tablo ayrım/snapshot kararları, JOIN & indeks |
+| **Kurulum & JSON → MySQL** | 9–11 | ~1,5 dk | `migrate.php` / `seed_db.php`, veri dönüşümü ve 5 PDO sınıfı |
+| **Eşzamanlılık, Güvenlik & Test** | 12–18 | ~3,5 dk | Optimistic Lock, 3 DB testi, yedekleme, SQLi dahil 6 DB testi, kapatılan 6 açık, 384 test & gerçek hatalar |
+| **Roller, Demo & Canlı Kanıt** | 19–23 | ~1,5 dk | 4 rol, Yönetici Paneli, Demo akışı, 4 ekran ve Slayt 23 gerçek terminal kanıtı |
+| **Süreç, AI & Kapanış** | 24–27 | ~1,0 dk | Karşılaşılan sorunlar, AI günlüğü, kazanımlar ve teşekkür |
+
 ---
 
 ### Slayt 1 — Kapak (Cravelo — Aşama 3: İlişkisel Veritabanına Geçiş)
@@ -161,7 +171,7 @@ Hocam gerçek bir yemek sipariş sisteminde en tehlikeli sorun eşzamanlılık �
 2. **İyimser Kilitleme — Optimistic Locking (`updateStatusConditional`):** Durum geçişi körü körüne `UPDATE orders SET status = :yeni WHERE id = :id` şeklinde yapılmaz; **`WHERE id = :id AND status = :eski`** koşuluyla yapılır. Az önceki örnekte mutfak ve müşteri aynı `'alindi'` siparişi için yarıştığında, veritabanına ilk ulaşan istek `rowCount() === 1` (`true`) alır; ikincisi artık satır `'alindi'` olmadığı için `rowCount() === 0` (`false`) alır ve çakışma sıfır veri kaybıyla önlenir.
 3. **Atomik SQL Sayacı:** Kuryenin aktif paket sayısı PHP'de okuyup +1 yazmak yerine doğrudan `UPDATE couriers SET active_orders_count = active_orders_count + 1` ile artırılır; azaltımda `CASE WHEN active_orders_count > 0 THEN active_orders_count - 1 ELSE 0 END` ile negatif olma engellenir.
 4. **Veritabanı Tekillik Kısıtı (`UNIQUE`):** Bir kullanıcı aynı siparişe paralel iki tarayıcı sekmesinden değerlendirme gönderse bile `uk_reviews_order_user(order_id, user_id)` ikincisini `SQLSTATE 23000` ile keser, iki kez `+25 Puan` alınamaz.
-5. **Ölçülmüş Kanıtlar:** Sağ tarafta iki gerçek test sonucumuz var: PDO çift geçiş testinde `2 → 1` (yalnız 1 geçiş kazanır); JSON yedek modumuzda ise 5 eşzamanlı iş parçacığıyla 50/50 kayıpsız yazma ve okuyucu-yazıcı yarış testinde korumasız okuyucunun 53 boş okumasına karşı `flock(LOCK_SH)` korumalı okuyucunun **0 hata** verdiği kanıtlanmıştır.
+5. **Ölçülmüş Kanıtlar:** Sağ tarafta iki gerçek test sonucumuz var: PDO çift geçiş testinde `2 → 1` (yalnız 1 geçiş kazanır); JSON yedek modumuzda ise 5 eşzamanlı iş parçacığıyla 50/50 kayıpsız yazma ve okuyucu-yazıcı yarış testinde korumasız okuyucunun farklı koşumlarda `45–53` boş okumasına karşı `flock(LOCK_SH)` korumalı okuyucunun **0 hata** verdiği kanıtlanmıştır.
 
 ---
 
@@ -297,7 +307,7 @@ Hocam bu slayt, anlattığım her veritabanı iddiasının doğrudan **terminald
 
 Sol taraftaki terminal ekranında `vendor/bin/phpunit tests/Unit/PdoMySqlRepositoriesTest.php --testdox` komutunun birebir çıktısı yer alıyor: 11 PDO testinin tamamı (`72 assertion`) geçti — özellikle vurgulanan 11. satırda **`Prepared statements block sql injection payloads across repositories`** testi yeşil onaylıdır. Hemen altında tam PHPUnit paketi (**78 test, 350 assertion**, toplam **384/384 otomatik test**), **PHPStan Seviye 5 (`59/59` dosya, 0 hata)** ve GitHub Actions üzerinde canlı `mysql:8.0` konteyneriyle çalışan `bin/migrate.php` + `bin/seed_db.php --fresh` doğrulaması görülüyor.
 
-Sağ üstte 11 InnoDB tablomuzun ve `schema_migrations` (`3` sürüm) tablosunun birebir tohum envanteri, sağ altta ise bu koşumda doğrulanmış 5 kritik SQL çıktısı yer alıyor: 4-tablo `JOIN` (`getOrderWithDetails`), iptal hariç günlük ciro (`380.00 ₺`), SQL Injection savunması (`0` sızıntı), eşzamanlı çift durum geçiş kilidi (`1` satır vs. `0` satır) ve yabancı anahtar `rollBack()` (`0` yetim satır).
+Sağ üstte 11 InnoDB tablomuzun ve `schema_migrations` (`3` sürüm) tablosunun birebir tohum envanteri, sağ altta ise bu koşumda doğrulanmış 5 kritik SQL çıktısı yer alıyor: 4-tablo `JOIN` (`getOrderWithDetails` — Ahmet Yılmaz, Lezzet Kebap Salonu, Ali Kaya [Rıhtım], 1 satır / 2× Adana), iptal hariç günlük ciro (`380.00 ₺`), SQL Injection savunması (`0` sızıntı), eşzamanlı çift durum geçiş kilidi (`1` satır vs. `0` satır) ve yabancı anahtar `rollBack()` (`0` yetim satır).
 
 ---
 

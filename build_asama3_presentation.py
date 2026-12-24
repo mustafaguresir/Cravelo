@@ -373,8 +373,15 @@ def s02_purpose_and_goals(prs):
     add_textbox(slide, MARGIN_X + 0.36, 2.16, 3.15, 0.44, "storage/*.json", size=17.5, color=C_WHITE, bold=True, font=FONT_MONO)
     add_textbox(slide, MARGIN_X + 0.36, 2.62, 3.15, 0.44, "flock(LOCK_EX) + .tmp\nDosya tabanlı prototip", size=10.0, color=RGBColor(0x9C, 0xA3, 0xAF))
 
-    add_rect(slide, MARGIN_X + 1.88, 3.30, 0.03, 0.92, RGBColor(0x9C, 0xA3, 0xAF))
-    add_textbox(slide, MARGIN_X + 1.50, 4.18, 0.80, 0.32, "▼", size=11.0, color=C_WHITE, align=PP_ALIGN.CENTER)
+    arrow = slide.shapes.add_shape(MSO_SHAPE.DOWN_ARROW, Inches(MARGIN_X + 1.78), Inches(3.26), Inches(0.24), Inches(1.02))
+    arrow.fill.solid()
+    arrow.fill.fore_color.rgb = C_WHITE
+    arrow.line.fill.background()
+    try:
+        arrow.adjustments[0] = 0.28  # İnce gövde oranı
+        arrow.adjustments[1] = 0.22  # Keskin ok ucu oranı
+    except Exception:
+        pass
 
     add_textbox(slide, MARGIN_X + 0.36, 4.65, 3.15, 0.30, "Aşama 3", size=11.0, color=RGBColor(0x9C, 0xA3, 0xAF))
     add_textbox(slide, MARGIN_X + 0.36, 4.98, 3.15, 0.85, "MySQL / MariaDB\n11 tablo, InnoDB", size=18.5, color=C_WHITE, bold=True)
@@ -507,11 +514,11 @@ def generate_er_diagram_png(out_path: Path) -> Path:
                         pass
         return ImageFont.load_default()
 
-    f_hdr = load_font(["segoeuib.ttf", "arialbd.ttf", "consolab.ttf"], 21)
-    f_col = load_font(["segoeui.ttf", "arial.ttf", "consola.ttf"], 17)
-    f_col_b = load_font(["segoeuib.ttf", "arialbd.ttf", "consolab.ttf"], 17)
+    f_hdr = load_font(["segoeuib.ttf", "arialbd.ttf", "consolab.ttf"], 22)
+    f_col = load_font(["segoeui.ttf", "arial.ttf", "consola.ttf"], 18)
+    f_col_b = load_font(["segoeuib.ttf", "arialbd.ttf", "consolab.ttf"], 18)
     f_lbl = load_font(["segoeuib.ttf", "arialbd.ttf"], 16)
-    f_leg = load_font(["segoeui.ttf", "arial.ttf"], 16)
+    f_leg = load_font(["segoeui.ttf", "arial.ttf"], 17)
 
     BLACK = (17, 19, 24)
     CHARCOAL = (45, 52, 64)
@@ -697,9 +704,9 @@ def generate_er_diagram_png(out_path: Path) -> Path:
     draw_poly_arrow([(110, 225), (48, 225), (48, 972), (110, 972)], color=LINE_DARK,
                     label="1 : 1", lbl_pos=(48, 600))
 
-    # 14. users (1) -> user_addresses (0..N) [sol iç koridor x=78 -> y=1098]
-    draw_poly_arrow([(110, 275), (78, 275), (78, 1098), (915, 1098), (915, 1060)], color=LINE_MID,
-                    label="Kullanıcılar 1 : N Adresler  (+ Yorumlar, Mesajlar, Tarihçe)", lbl_pos=(500, 1098))
+    # 14. users (1) -> user_addresses (0..N) [sol iç koridor x=82 -> y=1092]
+    draw_poly_arrow([(110, 275), (82, 275), (82, 1092), (915, 1092), (915, 1060)], color=LINE_MID,
+                    label="Kullanıcılar 1 : N Adresler  (+ Yorumlar, Mesajlar, Tarihçe)", lbl_pos=(565, 1092))
 
     # ------------------------------------------------------------------
     # TABLO KUTULARI (Çizgilerin üstüne temiz yerleşir)
@@ -1013,9 +1020,9 @@ def s11_concurrency(prs):
                 size=10.2, color=C_MID_GRAY)
 
     add_rect(slide, rx, 4.34, 4.98, 2.22, C_SURFACE, rounded=True, radius=0.06)
-    add_textbox(slide, rx + 0.30, 4.54, 4.38, 0.68, "53 → 0", size=34.0, color=C_BLACK, bold=True, font=FONT_TITLE)
+    add_textbox(slide, rx + 0.30, 4.54, 4.38, 0.68, "45–53 → 0", size=32.0, color=C_BLACK, bold=True, font=FONT_TITLE)
     add_textbox(slide, rx + 0.30, 5.30, 4.38, 1.10,
-                "Okuyucu-yazıcı yarış testinde (TEST 4.5) korumasız okuyucu 53 kez boş dosya okurken kilit korumalı okuma 0 hata verdi; 5 eşzamanlı iş parçacığı 50/50 artışı kayıpsız tamamladı.",
+                "Okuyucu-yazıcı yarış testinde (TEST 4.5) korumasız okuyucu farklı koşumlarda 45–53 kez boş dosya okurken kilit korumalı okuma 0 hata verdi; 5 eşzamanlı iş parçacığı 50/50 artışı kayıpsız tamamladı.",
                 size=10.0, color=C_MID_GRAY)
 
 
@@ -1046,13 +1053,14 @@ def s12_db_test_examples(prs):
     cw = 3.82
     cx = MARGIN_X
     for num, heading, mname, desc, code in cards:
-        add_rect(slide, cx, 1.50, cw, 5.24, C_SURFACE, border_color=C_BORDER, rounded=True, radius=0.05)
-        add_circle_badge(slide, cx + 0.22, 1.70, 0.48, num, bg=C_BLACK, fg=C_WHITE, font_size=11.5)
-        add_textbox(slide, cx + 0.82, 1.76, cw - 0.98, 0.36, heading, size=12.5, color=C_BLACK, bold=True)
-        add_textbox(slide, cx + 0.22, 2.28, cw - 0.44, 0.44, mname, size=8.0, color=C_DARK_GRAY, bold=True, font=FONT_MONO)
-        add_textbox(slide, cx + 0.22, 2.80, cw - 0.44, 2.80, desc, size=9.6, color=C_MID_GRAY)
-        add_rect(slide, cx + 0.20, 5.74, cw - 0.40, 0.82, C_BLACK, rounded=True, radius=0.08)
-        add_textbox(slide, cx + 0.30, 5.84, cw - 0.60, 0.64, code, size=7.6, color=C_OFF_WHITE, font=FONT_MONO)
+        add_rect(slide, cx, 1.48, cw, 5.18, C_SURFACE, border_color=C_BORDER, rounded=True, radius=0.05)
+        add_circle_badge(slide, cx + 0.22, 1.68, 0.48, num, bg=C_BLACK, fg=C_WHITE, font_size=11.5)
+        add_textbox(slide, cx + 0.82, 1.74, cw - 0.98, 0.36, heading, size=12.6, color=C_BLACK, bold=True)
+        add_textbox(slide, cx + 0.22, 2.28, cw - 0.44, 0.46, mname, size=8.2, color=C_DARK_GRAY, bold=True, font=FONT_MONO)
+        add_rect(slide, cx + 0.22, 2.78, cw - 0.44, 0.015, C_BORDER)
+        add_textbox(slide, cx + 0.22, 2.92, cw - 0.44, 2.38, desc, size=10.2, color=C_MID_GRAY)
+        add_rect(slide, cx + 0.20, 5.42, cw - 0.40, 1.04, C_BLACK, rounded=True, radius=0.08)
+        add_textbox(slide, cx + 0.32, 5.56, cw - 0.64, 0.78, code, size=8.0, color=C_OFF_WHITE, font=FONT_MONO, v_anchor=MSO_ANCHOR.MIDDLE)
         cx += cw + 0.285
 
 
@@ -1242,9 +1250,9 @@ def s15_bugs_and_limits(prs):
     add_textbox(slide, rx + 0.94, 1.84, 4.50, 0.36, "Bilinen eksikler ve kapsam sınırları", size=13.0, color=C_BLACK, bold=True)
     tb2 = add_textbox(slide, rx + 0.28, 2.46, 5.10, 2.15)
     tf2 = tb2.text_frame
-    add_bullet(tf2, "Uzun süreli yük & güvenlik taraması:", "17 API stres ve 5 iş parçacıklı eşzamanlılık testi yapıldı; ancak k6/JMeter yüksek kullanıcı yük testi ve OWASP ZAP çalıştırılmadı.", C_BLACK, C_MID_GRAY, 9.5, 7, first=True)
-    add_bullet(tf2, "Hız Sınırı & MySQL zamanlı yedeği:", "IP hız sınırı ve otomatik mysqldump zamanlayıcısı sunucu/üretim adımına bırakıldı.", C_BLACK, C_MID_GRAY, 9.5, 7)
-    add_bullet(tf2, "Şartname kapsam sınırı:", "Gerçek ödeme POS ve ücretli canlı harita API yok; sabit Kadıköy koordinatları kullanılır.", C_BLACK, C_MID_GRAY, 9.5, 0)
+    add_bullet(tf2, "Yüksek eşzamanlı yük & tarama:", "17 API stres ve 5 iş parçacıklı eşzamanlılık testi yapıldı; ancak k6/JMeter binlerce kullanıcılık yük testi ve OWASP ZAP çalıştırılmadı.", C_BLACK, C_MID_GRAY, 9.5, 7, first=True)
+    add_bullet(tf2, "Giriş noktası ayrımı:", "Doğrudan açılan statik public/index.html istemci demosudur; gerçek MySQL PDO ve oturum güvenliği public/index.php üzerinden çalışır.", C_BLACK, C_MID_GRAY, 9.5, 7)
+    add_bullet(tf2, "Şartname kapsam sınırı:", "Gerçek ödeme POS ve ücretli canlı harita API yok; sabit Kadıköy koordinatları kullanılır (üretim güvenliği Slayt 14'tedir).", C_BLACK, C_MID_GRAY, 9.5, 0)
 
     # Bottom right dark clarification box (Professor's key principle)
     add_rect(slide, rx, 4.94, 5.67, 1.76, C_BLACK, rounded=True, radius=0.06)
@@ -1374,8 +1382,8 @@ def s18_demo_flow(prs):
         cx += cw + 0.258
 
     add_textbox(slide, MARGIN_X, 6.26, CONTENT_W, 0.34,
-                "Tüm örnek hesapların parolası: hash123  ·  Yerel: http://localhost:8000  ·  Canlı: https://cravelo.onrender.com",
-                size=10.5, color=C_MID_GRAY, align=PP_ALIGN.CENTER)
+                "Tüm örnek hesapların parolası: hash123  ·  Yerel (MySQL PDO): http://localhost:8000  ·  XAMPP: http://localhost/yemek-kurye-sistemi/",
+                size=10.2, color=C_MID_GRAY, align=PP_ALIGN.CENTER)
 
 
 def s19_live_screens(prs):
@@ -1448,17 +1456,17 @@ def generate_db_proof_png(out_path: Path) -> Path:
     term_lines = [
         ("cmd", "$ php vendor/bin/phpunit tests/Unit/PdoMySqlRepositoriesTest.php --testdox"),
         ("muted", "PHPUnit 11.5.58  |  Runtime: PHP 8.2.35  |  Config: phpunit.xml"),
-        ("head", "Pdo My Sql Repositories (Tests\\Unit\\PdoMySqlRepositories)"),
-        ("ok", "  [x] Save with transaction and multi table join details"),
-        ("ok", "  [x] Transaction rollback leaves zero orphan order rows"),
-        ("ok", "  [x] Conditional status update and daily report sql aggregation"),
-        ("ok", "  [x] User and courier repositories support separate params and null user id"),
-        ("ok", "  [x] Restaurant and menu item repositories support crud"),
-        ("ok", "  [x] Platform data repository supports addresses wallets reviews messages logs"),
-        ("ok", "  [x] Order service and platform feature service work with pdo driver"),
-        ("ok", "  [x] Migration sql files exist and seed sql uses valid hash123 bcrypt"),
-        ("ok", "  [x] Wallet points deduction is atomic and never drops below zero"),
-        ("ok", "  [x] Daily report rejects invalid calendar date without rollover"),
+        ("head", "Pdo My Sql Repositories (App\\Tests\\Unit\\PdoMySqlRepositories)"),
+        ("ok", "  [x] User repository crud and duplicate username rejection"),
+        ("ok", "  [x] Restaurant and menu item repository crud"),
+        ("ok", "  [x] Courier repository find available and workload counters"),
+        ("ok", "  [x] Order repository save with transaction commits and rolls back on error"),
+        ("ok", "  [x] Order repository join queries and daily report"),
+        ("ok", "  [x] Update status conditional prevents concurrent double transition"),
+        ("ok", "  [x] Order service and platform feature service run end to end on pdo repositories"),
+        ("ok", "  [x] Migration sql files exist and seed sql uses valid hash 123 bcrypt"),
+        ("ok", "  [x] Wallet points atomic upsert and floor at zero"),
+        ("ok", "  [x] Daily report handles invalid calendar dates safely and duplicate email update blocked"),
         ("hi", "  [x] Prepared statements block sql injection payloads across repositories"),
         ("pass", "OK (11 tests, 72 assertions)"),
         ("sep", ""),
@@ -1545,7 +1553,7 @@ def generate_db_proof_png(out_path: Path) -> Path:
 
     proofs = [
         ("4 Tablo JOIN  (getOrderWithDetails)",
-         "Müşteri: Ahmet Yılmaz  ·  Restoran: Lezzet Kebap  ·  Kurye: Veli Demir  ·  2 kalem tek JOIN'de"),
+         "Müşteri: Ahmet Yılmaz  ·  Restoran: Lezzet Kebap Salonu  ·  Kurye: Ali Kaya (Rıhtım)  ·  1 kalem (2x)"),
         ("Günlük Ciro Toplama  (getDailyReport)",
          "total_orders = 1  ·  total_revenue = 380.00 TL  (iptal edilen 190 TL sipariş dışlandı)"),
         ("SQL Injection Savunması  (EMULATE_PREPARES=false)",
@@ -1687,7 +1695,7 @@ def s22_journey_and_lessons(prs):
     add_bullet(tf2, "", "Yerel Windows PHP'de mbstring/PDO uzantıları varsayılan kapalı geldi; CLI komutları uyarlandı.", C_BLACK, C_MID_GRAY, 9.6, 5.5, first=True)
     add_bullet(tf2, "", "seed.sql içindeki ilk Bcrypt özeti ve harici Unsplash yedeği ancak canlı testte yakalandı.", C_BLACK, C_MID_GRAY, 9.6, 5.5)
     add_bullet(tf2, "", "Ön yüz–arka yüz kupon/cüzdan/teslimat uyuşmazlıkları canlı tarayıcı denetimleriyle sıfırlandı.", C_BLACK, C_MID_GRAY, 9.6, 5.5)
-    add_bullet(tf2, "", "Uzun süreli k6/JMeter yük testi ve Güvenlik Duvarı / Hız Sınırı üretim yol haritasına ayrıldı.", C_BLACK, C_MID_GRAY, 9.6, 0)
+    add_bullet(tf2, "", "Sonraki gerçek üretim adımı: zamanlanmış mysqldump/binlog, Redis/Nginx hız sınırı ve yük testi.", C_BLACK, C_MID_GRAY, 9.6, 0)
 
 
 def s23_thanks(prs):
