@@ -3,7 +3,7 @@
 **Proje Adı:** Cravelo — Yemek Sipariş ve Akıllı Kurye Atama Sistemi  
 **Geliştirici (Bireysel Proje):** Mustafa Güreşir (`mustafaguresir@gmail.com`)  
 **Aşama:** Aşama 3 (MySQL/MariaDB PDO İlişkisel Sürüm + Tam Geriye Dönük JSON Desteği)  
-**Son Test Koşumu Özeti:** **380 / 380 Otomatik Test Başarılı**, **PHPStan Seviye 5: 0 Hata**
+**Son Test Koşumu Özeti:** **384 / 384 Otomatik Test Başarılı**, **PHPStan Seviye 5: 0 Hata**
 
 ---
 
@@ -14,7 +14,7 @@ Tüm otomatik testler yerel Windows PHP 8.2.35 (`-d extension_dir=php/ext -d ext
 | Kategori | Test Dosyası / Araç | Kapsam | Gözlenen Test / Assertion | Durum |
 | :--- | :--- | :--- | :---: | :---: |
 | **Statik Analiz** | `vendor/bin/phpstan analyse --memory-limit=512M` | `src/` tamamı — Seviye 5 tip, null ve ölü dal denetimi | **0 Hata** | ✅ GEÇTİ |
-| **Birim & Entegrasyon** | `vendor/bin/phpunit` (9 sınıf; `PdoMySqlRepositoriesTest` dahil) | State Machine, Haversine, Güvenlik/IDOR, `flock`, OrderController, Platform Özellikleri, **PDO Transaction / JOIN / MySQL-SQLite Uyum** | **74 test, 331 assertion** | ✅ GEÇTİ |
+| **Birim & Entegrasyon** | `vendor/bin/phpunit` (9 sınıf; `PdoMySqlRepositoriesTest` dahil) | State Machine, Haversine, Güvenlik/IDOR, `flock`, OrderController, Platform Özellikleri, **PDO Transaction / JOIN / SQL Injection / MySQL-SQLite Uyum** | **78 test, 350 assertion** | ✅ GEÇTİ |
 | **Çekirdek PHP (CLI)** | `tests/run_tests.php` | Sipariş durum akışı, iptal kilidi, Haversine, `flock`, IDOR/RBAC, sınır değerler | **20 / 20** | ✅ GEÇTİ |
 | **Mimari PHP Akışı** | `tests/test_architectural_flows.php` | Request Base Path, Flash/Old Input, View XSS/URL helper'ları, `JsonStorageHelper` | **12 / 12** | ✅ GEÇTİ |
 | **Python M1 Mimari** | `tests/test_architectural_flows.py` | Base Path sınır çakışması, PRG 303, Reader-Writer `flock` yarış testi, DIP | **31 / 31** | ✅ GEÇTİ |
@@ -27,9 +27,9 @@ Tüm otomatik testler yerel Windows PHP 8.2.35 (`-d extension_dir=php/ext -d ext
 | **Node.js Hero Scrollytelling** | `tests/test_burger_hero_scrollytelling.js` | 7 SVG katmanlı GSAP ScrollTrigger zaman çizelgesi, Türkçe mikro metin, CSS GPU | **58 / 58** | ✅ GEÇTİ |
 | **Node.js Derin Denetim** | `tests/test_deep_audit_fixes.js` | `CRV-01..CRV-16` regresyon seti (GET `/logout` kapalı, `rId` fiyat eşleşmesi, cüzdan sıfırlama) | **10 / 10** | ✅ GEÇTİ |
 | **Node.js Platform & SQL** | `tests/test_platform_features.js` | Modüler UI özellikleri, sunucu katalog/profil hidrasyonu, 11 tablo `schema.sql` & `seed.sql` hizası | **15 / 15** | ✅ GEÇTİ |
-| **GENEL TOPLAM** | `TESTLERI_CALISTIR.bat` & CI `verify` | Tüm PHPUnit, PHPStan, PHP, Python ve Node.js paketleri | **380 / 380 + PHPStan 0 Hata** | ✅ %100 GEÇTİ |
+| **GENEL TOPLAM** | `TESTLERI_CALISTIR.bat` & CI `verify` | Tüm PHPUnit, PHPStan, PHP, Python ve Node.js paketleri | **384 / 384 + PHPStan 0 Hata** | ✅ %100 GEÇTİ |
 
-> **Not — Canlı MySQL 8.0 Entegrasyon Koşumu:** Yerel geliştirme makinesinde WAMP MariaDB/MySQL servisleri kurulu olup kapalı (`Manual`) bırakıldığından `tests/Unit/PdoMySqlRepositoriesTest.php` yerel koşumda `pdo_sqlite :memory:` sürücüsü üzerinden çalışarak tüm 8 PDO repository/transaction/JOIN/index testini doğrular. Gerçek MySQL 8.0 sunucusu üzerindeki tam migration + seed + PDO doğrulaması `.github/workflows/ci.yml` içindeki `mysql-integration` işinde `mysql:8.0` servis konteyneri ve `DB_TEST_MYSQL=1` ortam değişkeniyle otomatik çalıştırılır (`php bin/migrate.php`, `php bin/seed_db.php --fresh`, `vendor/bin/phpunit tests/Unit/PdoMySqlRepositoriesTest.php`).
+> **Not — Canlı MySQL 8.0 Entegrasyon Koşumu:** Yerel geliştirme makinesinde WAMP MariaDB/MySQL servisleri kurulu olup kapalı (`Manual`) bırakıldığından `tests/Unit/PdoMySqlRepositoriesTest.php` yerel koşumda `pdo_sqlite :memory:` sürücüsü üzerinden çalışarak tüm 11 PDO repository/transaction/JOIN/SQL Injection/index testini (72 assertion) doğrular. Gerçek MySQL 8.0 sunucusu üzerindeki tam migration + seed + PDO doğrulaması `.github/workflows/ci.yml` içindeki `mysql-integration` işinde `mysql:8.0` servis konteyneri ve `DB_TEST_MYSQL=1` ortam değişkeniyle otomatik çalıştırılır (`php bin/migrate.php`, `php bin/seed_db.php --fresh`, `vendor/bin/phpunit tests/Unit/PdoMySqlRepositoriesTest.php`).
 
 ---
 
@@ -47,6 +47,7 @@ Tüm otomatik testler yerel Windows PHP 8.2.35 (`-d extension_dir=php/ext -d ext
 | **S-08** | IDOR & RBAC yetkilendirme | Müşteri A başkasının siparişini sorguladığında `403` / yetki reddi almalı; oturumsuz `/api/*` isteği `401` dönmelidir. | Müşteri IDOR engellendi; yönetici denetimi ve sahip erişimi serbest bırakıldı. | `SecurityAndAuthTest::testIdorProtectionPreventsUnauthorizedOrderAccess` |
 | **S-09** | `RepositoryFactory` sürücü geçişi ve uçtan uca platform özellikleri | `OrderService` + `PlatformFeatureService` PDO üzerinden profil, adres, cüzdan puanı, yorum, mesaj ve KDS menü eklemeyi çalıştırmalıdır. | PDO SQLite/MySQL altında sipariş + kurye ataması + değerlendirme (+25 puan) + KDS ürün ekleme + audit log eksiksiz çalıştı. | `PdoMySqlRepositoriesTest::testOrderServiceAndPlatformFeatureServiceWorkWithPdoDriver` |
 | **S-10** | Migration & Seed SQL doğrulaması | `.env.example`, `database/migrations/001..003` var olmalı ve `database/seed.sql` gerçek `hash123` Bcrypt özetini içermelidir. | Tüm migration dosyaları doğrulandı; `password_verify('hash123', $hash)` `true` döndü. | `PdoMySqlRepositoriesTest::testMigrationSqlFilesExistAndSeedSqlUsesValidHash123Bcrypt` |
+| **S-11** | SQL Injection payload direnci (`PDO::prepare` + `EMULATE_PREPARES=false`) | `' OR '1'='1`, `ahmet_musteri' --`, `'; DROP TABLE users; --`, `UNION SELECT`, zararlı rapor tarihi ve zararlı yorum gönderildiğinde sızıntı/tablo silinmesi olmamalıdır. | Tüm kimlik/sorgu payload'ları `null`/0 kayıt döndü; `users` ve `reviews` tabloları sağlam kaldı ve yorum düz metin olarak saklandı. | `PdoMySqlRepositoriesTest::testPreparedStatementsBlockSqlInjectionPayloadsAcrossRepositories` |
 
 ---
 

@@ -3,7 +3,7 @@
 **Ders:** PHP Programlama – Tasarım ve Mimari (Aşama 1–3 Final)  
 **Proje Adı:** Cravelo — Yemek Sipariş ve Akıllı Kurye Takip Sistemi (Food Delivery & Smart Courier Dispatch)  
 **Proje Sahibi ve Geliştirici (Bireysel Proje):**
-- **Proje Yöneticisi, Yazılım Mimarı, Veri/Test & Arayüz Sorumlusu:** **Mustafa Güreşir (`@mustafaguresir`)** — Proje vizyonu, katmanlı mimari, State/Strategy/Repository desenleri, MySQL 3NF & JSON veri tasarımı, 74 PHPUnit (331 assertion) + 306 otomatik test (toplam 380), arayüz ve tüm dokümantasyon tek geliştirici tarafından üstlenilmiştir.
+- **Proje Yöneticisi, Yazılım Mimarı, Veri/Test & Arayüz Sorumlusu:** **Mustafa Güreşir (`@mustafaguresir`)** — Proje vizyonu, katmanlı mimari, State/Strategy/Repository desenleri, MySQL 3NF & JSON veri tasarımı, 78 PHPUnit (350 assertion) + 306 otomatik test (toplam 384), arayüz ve tüm dokümantasyon tek geliştirici tarafından üstlenilmiştir.
 
 > **Aşama 3 Final Senkronizasyon Notu:** Bu tasarım belgesi **Cravelo** projesinin Aşama 1 mimari planını, Aşama 2 JSON prototipini ve **Aşama 3 (MySQL/MariaDB PDO Üretim Sürümü)** güncellemelerini birleştirir:
 > 1. Veritabanı katmanı 11 tablolu 3NF **MySQL 8.0 / MariaDB InnoDB** şemasına (`database/schema.sql` & `database/migrations/001..003`) ve aynı Repository arayüzlerini uygulayan 5 somut **`MySql*Repository`** PDO sınıfına geçirilmiştir (`RepositoryFactory` `.env` ile `DB_DRIVER=mysql` seçtiğinde aktifleşir, `.env` yoksa geriye dönük `Json*Repository` + `flock(LOCK_EX)` devrede kalır).

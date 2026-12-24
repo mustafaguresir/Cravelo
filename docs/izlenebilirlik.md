@@ -1,6 +1,6 @@
 # Cravelo — Aşama 3 İzlenebilirlik Matrisi (Traceability Matrix)
 
-Bu belge, Yazılım Gereksinim Şartnamesi (`docs/srs.md`) içerisinde tanımlanan Kullanıcı Hikâyeleri (User Stories - US), Fonksiyonel Gereksinimler (FR) ve Fonksiyonel Olmayan Gereksinimler (NFR) ile **Aşama 3** kapsamında çalışan **74 adet PHPUnit 11 birim/entegrasyon testi (331 assertion)** dâhil toplam **380 otomatik testin** birebir eşleştirmesini ve mutasyon testi laboratuvar kanıtlarını içerir. (**Geliştirici:** Mustafa Güreşir)
+Bu belge, Yazılım Gereksinim Şartnamesi (`docs/srs.md`) içerisinde tanımlanan Kullanıcı Hikâyeleri (User Stories - US), Fonksiyonel Gereksinimler (FR) ve Fonksiyonel Olmayan Gereksinimler (NFR) ile **Aşama 3** kapsamında çalışan **78 adet PHPUnit 11 birim/entegrasyon testi (350 assertion)** dâhil toplam **384 otomatik testin** birebir eşleştirmesini ve mutasyon testi laboratuvar kanıtlarını içerir. (**Geliştirici:** Mustafa Güreşir)
 
 ---
 
@@ -235,14 +235,14 @@ OK (1 test, 2 assertions)
 
 ## 🚀 6. Hızlı Doğrulama Komutları
 
-Sistemdeki **380 otomatik test** ve **PHPStan Seviye 5 statik analizi** tek komutla veya toplu betikle doğrulanabilir:
+Sistemdeki **384 otomatik test** ve **PHPStan Seviye 5 statik analizi** tek komutla veya toplu betikle doğrulanabilir:
 
 ```bash
 # 1. MySQL Migration & Tohumlama (.env DB_DRIVER=mysql ayarlıyken):
 php bin/migrate.php
 php bin/seed_db.php --fresh
 
-# 2. PHPUnit 11 Birim & PDO Entegrasyon Testleri (74 Test, 331 Assertion):
+# 2. PHPUnit 11 Birim & PDO Entegrasyon Testleri (78 Test, 350 Assertion):
 vendor/bin/phpunit --testdox
 
 # 3. PHPStan Statik Analiz (Seviye 5 — 0 Hata):

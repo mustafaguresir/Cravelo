@@ -512,4 +512,46 @@ final class PdoMySqlRepositoriesTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->userRepo->save($cust);
     }
+
+    public function testPreparedStatementsBlockSqlInjectionPayloadsAcrossRepositories(): void
+    {
+        $fx = $this->seedMinimalFixtures();
+        $initialUserCount = count($this->userRepo->findAll());
+
+        // 1. Login / kullanıcı aramada klasik SQL Injection payload'ları hiçbir kullanıcı döndürmemeli ve tabloyu bozmamalı
+        $payloads = [
+            "' OR '1'='1",
+            "ahmet_musteri' --",
+            "'; DROP TABLE users; --",
+            "' UNION SELECT 1,2,3,4,5,6,7,8 --",
+        ];
+        foreach ($payloads as $payload) {
+            $this->assertNull($this->userRepo->findByUsername($payload));
+        }
+        $this->assertCount($initialUserCount, $this->userRepo->findAll());
+
+        // 2. Rapor tarih parametresinde SQL Injection denemesi 0 dönmeli ve tablolar sağlam kalmalı
+        $injectedReport = $this->orderRepo->getDailyReport($fx['restaurant_id'], "2026-01-01' OR '1'='1");
+        $this->assertSame(0, $injectedReport['total_orders']);
+        $this->assertSame(0.0, $injectedReport['total_revenue']);
+
+        // 3. Yorum metninde SQL Injection payload'ı kod olarak çalışmadan düz metin saklanmalı
+        $maliciousComment = "Harika'); DROP TABLE reviews; --";
+        $saved = $this->platformRepo->addReview([
+            'order_id' => 0,
+            'restaurant_id' => $fx['restaurant_id'],
+            'user_id' => $fx['customer_id'],
+            'author' => 'Ahmet Yılmaz',
+            'taste' => 5,
+            'speed' => 5,
+            'service' => 5,
+            'rating' => 5.0,
+            'tags' => ['Güvenli'],
+            'comment' => $maliciousComment,
+        ]);
+        $this->assertSame($maliciousComment, $saved['comment']);
+        $reviews = $this->platformRepo->getReviews($fx['restaurant_id']);
+        $this->assertCount(1, $reviews);
+        $this->assertSame($maliciousComment, $reviews[0]['comment']);
+    }
 }

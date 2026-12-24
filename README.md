@@ -7,7 +7,7 @@
 [![PSR-12](https://img.shields.io/badge/Style-PSR--12-brightgreen)](https://www.php-fig.org/psr/psr-12/)
 [![Architecture](https://img.shields.io/badge/Architecture-Pure%20MVC-orange)](#-mimari-ve-katman-sorumlulukları)
 [![Server](https://img.shields.io/badge/Server-XAMPP%20%7C%20WAMP%20%7C%20PHP%20CLI-success)](#-kurulum-ve-çalıştırma-seçenekleri)
-[![Tests](https://img.shields.io/badge/Tests-380%20Passing-green)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-384%20Passing-green)](tests/)
 [![PHPStan](https://img.shields.io/badge/PHPStan-Level%205%20%E2%80%94%200%20Errors-brightgreen)](phpstan.neon)
 
 Modern, katmanlı mimariye sahip **Aşama 3 (MySQL/MariaDB PDO İlişkisel Sürüm)** şartnamesine %100 uyumlu saf PHP 8.2+ web uygulaması.
@@ -35,7 +35,7 @@ Bu proje `.env` yapılandırmasıyla **MySQL 8.0 / MariaDB** üzerinde **11 tabl
 | **Başlangıç Verisi (Seeder)** | Temel iş akışlarını ve 4 rolü gösteren tekrarlanabilir tohum verisi | `bin/seed_db.php` / `database/seed.sql` & `bin/seed.php` (10 kullanıcı, 7 restoran, 27 menü ürünü, 4 kurye, 4 sipariş, 3 yorum, 1 mesaj, 3 adres) |
 | **Auth, CSRF & IDOR** | Kayıt, giriş, çıkış (`password_hash`), PRG (HTTP 303), CSRF, IDOR `403` | `AuthService.php`, `AuthController.php`, `Session.php`, `OrderService::assertSessionUserCanAccessOrder()` |
 | **Çekirdek Problem** | Sipariş durum makinesi (State Pattern) ve Haversine kurye puanlama optimizasyonu | `OrderStateMachineService.php`, `ScoreBasedAssignmentStrategy.php`, `OrderService.php` |
-| **Testler & Statik Analiz** | `vendor/bin/phpunit` (PDO + JSON + InMemory), eşzamanlılık ve PHPStan Seviye 5 | **74 PHPUnit 11 Testi (331 Assertion)** + **PHPStan Seviye 5 (0 Hata)** + **306 Ek Test (Toplam 380/380)** |
+| **Testler & Statik Analiz** | `vendor/bin/phpunit` (PDO + JSON + InMemory), eşzamanlılık ve PHPStan Seviye 5 | **78 PHPUnit 11 Testi (350 Assertion — 11 PDO/SQLi dahil)** + **PHPStan Seviye 5 (0 Hata)** + **306 Ek Test (Toplam 384/384)** |
 | **Kısmi Yenileme (AJAX)** | Sayfa yenilemeden JSON ile arayüz parçasını güncelleme + HTTP hata yönetimi | `craveloApiFetch()` (`/api/order-status`, `/api/kds-orders`, `/api/courier-tasks`) & hata toast bildirimi |
 | **XAMPP / WAMP Uyumu** | Alt klasörde ve Apache `mod_rewrite` ile çalışabilme | Kök ve `public/.htaccess`, dinamik `Request::detectBasePath()` |
 | **Zorunlu Belgeler (`docs/`)** | SRS, Tasarım+ER, İzlenebilirlik, Test Raporu, Güvenlik, AI Günlüğü, Süreç Raporu | `docs/srs.md`, `tasarim.md`, `izlenebilirlik.md`, `test-raporu.md`, `guvenlik.md`, `ai-gunlugu.md`, `surec-raporu.md` |
@@ -184,8 +184,8 @@ yemek-kurye-sistemi/
 │   └── Storage/                     # JsonStorageHelper (flock LOCK_EX + .tmp atomik takas)
 ├── views/                           # Bootstrap/Cravelo PHP şablonları (auth/, dashboard/, layouts/, errors/)
 ├── public/                          # Tek giriş noktalı web kök dizini (index.php, css/, js/, img/)
-└── tests/                           # Toplam 380 Otomatik Test + PHPStan Seviye 5
-    ├── Unit/                        # 74 PHPUnit 11 Testi (9 Sınıf, 331 Assertion — PDO & InMemory)
+└── tests/                           # Toplam 384 Otomatik Test + PHPStan Seviye 5
+    ├── Unit/                        # 78 PHPUnit 11 Testi (9 Sınıf, 350 Assertion — PDO/SQLi & InMemory)
     ├── run_tests.php                # 20 Bağımsız PHP Çekirdek Kural Testi
     ├── test_architectural_flows.php # 12 Bağımsız PHP Mimari Akış Testi
     ├── test_architectural_flows.py  # 31 Python PRG, BasePath ve flock Testi
@@ -198,9 +198,9 @@ yemek-kurye-sistemi/
 
 ## 🧪 Test Süitlerini ve Statik Analizi Çalıştırma
 
-Projede şartnamenin tüm kurallarını, PDO transaction/JOIN bütünlüğünü, statik tip güvenliğini ve eşzamanlılık kilitlemesini doğrulayan **380 otomatik test** mevcuttur:
+Projede şartnamenin tüm kurallarını, PDO transaction/JOIN bütünlüğünü, SQL Injection savunmasını, statik tip güvenliğini ve eşzamanlılık kilitlemesini doğrulayan **384 otomatik test** mevcuttur:
 
-### 1. PHPUnit 11 Birim & PDO Testleri (74 Test, 331 Assertion) & PHPStan (Seviye 5 — 0 Hata)
+### 1. PHPUnit 11 Birim & PDO Testleri (78 Test, 350 Assertion) & PHPStan (Seviye 5 — 0 Hata)
 ```bash
 # PHPUnit (JSON, InMemory & PDO SQLite :memory: testleri)
 vendor/bin/phpunit

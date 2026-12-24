@@ -10,7 +10,7 @@
 
 | # | Güvenlik Alanı | Kontrol Edilen Risk | Uygulanan Teknik Önlem ve Dosya Konumu | Durum |
 | :---: | :--- | :--- | :--- | :---: |
-| **1** | **SQL Injection Koruması** | Ham string birleştirme veya emüle edilmiş parametrelerle SQL enjeksiyonu | Tüm `src/Repository/MySql/*Repository.php` sorgularında `PDO::prepare()` + `execute()` parametreli bağlama (`?` / `:param`); `DatabaseConnection::createPdo()` içinde `PDO::ATTR_EMULATE_PREPARES => false` ve `PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION` zorunludur. | ✅ Tamamlandı |
+| **1** | **SQL Injection Koruması** | Ham string birleştirme veya emüle edilmiş parametrelerle SQL enjeksiyonu | Tüm `src/Repository/MySql/*Repository.php` sorgularında `PDO::prepare()` + `execute()` parametreli bağlama (`?` / `:param`); `DatabaseConnection::createPdo()` içinde `PDO::ATTR_EMULATE_PREPARES => false` ve `PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION` zorunludur. `PdoMySqlRepositoriesTest::testPreparedStatementsBlockSqlInjectionPayloadsAcrossRepositories` ile `' OR '1'='1`, `DROP TABLE`, `UNION SELECT`, zararlı tarih ve yorum payload'ları otomatik doğrulanmıştır. | ✅ Tamamlandı |
 | **2** | **Parola Güvenliği** | Düz metin veya zayıf hash (MD5/SHA1) kullanımı | Kayıt, giriş ve tohumlamada `password_hash($password, PASSWORD_BCRYPT)` ve `password_verify()` kullanılır (`src/Model/User.php`, `src/Service/AuthService.php`, `bin/seed_db.php`, `database/seed.sql`). Parola doğrulaması en az 6 karakter sınırını zorunlu kılar. | ✅ Tamamlandı |
 | **3** | **CSRF Koruması** | Çapraz site istek sahteciliği (Login, Register, Sipariş, Çıkış, KDS/Kurye POST işlemleri) | `Session::getCsrfToken()` + `Session::validateCsrfToken()` her formda gizli `_csrf_token` ve `fetch()` isteklerinde `X-CSRF-Token` başlığıyla doğrulanır; giriş sonrası `Session::regenerate()` token'ı yeniler. `GET /logout` kapatılmıştır; çıkış işlemi yalnızca CSRF doğrulamalı `POST /logout` ile çalışır (`public/index.php`, `src/Controller/AuthController.php`). | ✅ Tamamlandı |
 | **4** | **XSS (Cross-Site Scripting)** | Kullanıcı adı, restoran/ürün adı, adres veya yorum alanlarından script enjeksiyonu | Sunucu tarafı PHP şablonlarında tüm dinamik çıktılar `e()` (`htmlspecialchars(..., ENT_QUOTES, 'UTF-8')` — `src/Core/View.php`) ile kaçışlanır; istemci tarafı JS katmanında (`public/js/*`) `escapeHtml()` ve görsel URL şema doğrulaması (`https?://` / `img/`) uygulanır. | ✅ Tamamlandı |
@@ -26,6 +26,7 @@
 
 ## 2. Güvenlik Testleri Eşleştirmesi
 
+* **`tests/Unit/PdoMySqlRepositoriesTest.php`:** SQL Injection payload engeli (`' OR '1'='1`, `ahmet_musteri' --`, `'; DROP TABLE users; --`, `UNION SELECT`, zararlı tarih ve yorum), FK rollback (`0` yetim satır), eşzamanlı koşullu durum kilidi, Bcrypt `seed.sql` doğrulaması ve atomik cüzdan düşümü (11 test, 72 assertion).
 * **`tests/Unit/SecurityAndAuthTest.php`:** Bcrypt şifreleme doğrulaması, IDOR (`403`) engeli, RBAC yönetici erişimi, `admin` kayıt engeli, minimum 3 karakter kullanıcı adı ve 6 karakter parola sınır değer testleri.
 * **`tests/Unit/SecurityAndRepositoriesTest.php`:** `AuthController` giriş/kayıt/çıkış CSRF ve `OrderService` atomik depo güvenliği testleri.
 * **`tests/test_deep_audit_fixes.js`:** `GET /logout` kapatılması, şube `rId` izolasyonu ve kullanıcı değişikliğinde istemci state temizliği (`CRV-01`, `CRV-11`).
